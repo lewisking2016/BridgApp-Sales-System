@@ -1036,3 +1036,58 @@ main[data-view="list"] .ba-table td { padding: 8px 12px; font-size: 13px; }
 }
 
 .ba-picker-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+
+/* Quick Shortcut Strip — fast direct access to core actions */
+.ba-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+@media (min-width: 640px) {
+  .ba-shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  .ba-shortcuts { grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); }
+}
+.ba-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-950);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+}
+.ba-shortcut:hover {
+  background: var(--paper-100);
+  border-color: var(--primary);
+  color: var(--ink-950);
+}
+.ba-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--paper-100);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+.ba-shortcut-icon svg { width: 15px; height: 15px; }
+.ba-shortcut--accent {
+  background: var(--accent-soft);
+  border-color: var(--accent-600);
+  color: var(--on-accent);
+}
+.ba-shortcut--accent .ba-shortcut-icon {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+

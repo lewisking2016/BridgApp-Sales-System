@@ -153,6 +153,30 @@ if ($isTeamView):
       <?php endif; ?>
     </div>
 
+    <!-- Fast Direct Shortcuts (RBAC-filtered) -->
+    <?php
+    $teamShortcuts = [
+        ['mod' => 'leads',      'label' => 'New Lead',      'href' => '/leads/create.php',     'icon' => 'plus'],
+        ['mod' => 'visits',     'label' => 'Log Visit',     'href' => '/visits/create.php',    'icon' => 'visit'],
+        ['mod' => 'calls',      'label' => 'Log Call',      'href' => '/calls/create.php',     'icon' => 'call'],
+        ['mod' => 'tasks',      'label' => 'Assign Task',   'href' => '/tasks/create.php',     'icon' => 'tasks'],
+        ['mod' => 'leave',      'label' => 'Approvals',     'href' => '/leave/approvals.php',  'icon' => 'leave'],
+        ['mod' => 'emails',     'label' => 'Compose Email', 'href' => '/emails/compose.php',   'icon' => 'mail'],
+        ['mod' => 'integrity',  'label' => 'Integrity',     'href' => '/reports/integrity.php','icon' => 'shield'],
+        ['mod' => 'users',      'label' => 'New User',      'href' => '/users/create.php',     'icon' => 'leads'],
+    ];
+    $visibleShortcuts = array_filter($teamShortcuts, fn($s) => user_can($user, $s['mod']));
+    if (!empty($visibleShortcuts)): ?>
+      <nav aria-label="Quick shortcuts" class="ba-shortcuts rise rise-1">
+        <?php foreach ($visibleShortcuts as $sc): ?>
+          <a href="<?= e($sc['href']) ?>" class="ba-shortcut">
+            <span class="ba-shortcut-icon" aria-hidden="true"><?= ui_icon($sc['icon'], 15) ?></span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= e($sc['label']) ?></span>
+          </a>
+        <?php endforeach; ?>
+      </nav>
+    <?php endif; ?>
+
     <!-- Row 1: KPI Cards -->
     <div class="ba-kpi-grid rise rise-1" style="margin-bottom:16px;">
       <?= ui_kpi_card([
@@ -354,6 +378,34 @@ if ($isTeamView):
       </div>
       <?= ui_button_link($duty && !$duty['clock_out_time'] ? 'Duty Status' : 'Clock In', '/attendance/clock.php', 'vivid', 'sm', 'clock') ?>
     </div>
+
+    <!-- Fast Direct Shortcuts for Reps -->
+    <nav aria-label="Quick shortcuts" class="ba-shortcuts rise rise-1">
+      <a href="/attendance/clock.php" class="ba-shortcut ba-shortcut--accent">
+        <span class="ba-shortcut-icon" aria-hidden="true"><?= ui_icon('clock', 15) ?></span>
+        <span>Clock In / Out</span>
+      </a>
+      <a href="/leads/create.php" class="ba-shortcut">
+        <span class="ba-shortcut-icon" aria-hidden="true"><?= ui_icon('plus', 15) ?></span>
+        <span>New Lead</span>
+      </a>
+      <a href="/visits/create.php" class="ba-shortcut">
+        <span class="ba-shortcut-icon" aria-hidden="true"><?= ui_icon('visit', 15) ?></span>
+        <span>Log Visit</span>
+      </a>
+      <a href="/calls/create.php" class="ba-shortcut">
+        <span class="ba-shortcut-icon" aria-hidden="true"><?= ui_icon('call', 15) ?></span>
+        <span>Log Call</span>
+      </a>
+      <a href="/leave/request.php" class="ba-shortcut">
+        <span class="ba-shortcut-icon" aria-hidden="true"><?= ui_icon('leave', 15) ?></span>
+        <span>Request Leave</span>
+      </a>
+      <a href="/tasks/index.php" class="ba-shortcut">
+        <span class="ba-shortcut-icon" aria-hidden="true"><?= ui_icon('tasks', 15) ?></span>
+        <span>My Tasks</span>
+      </a>
+    </nav>
 
     <div class="ba-kpi-grid rise rise-1" style="margin-bottom:16px;">
       <?= ui_kpi_card(['label' => 'Visits Today', 'value' => "{$myVisits} / {$dailyTarget}", 'icon' => 'visit', 'mode' => 'ink', 'meter' => ['value' => $myVisitPct, 'ok' => $myVisitPct >= 40]]) ?>
