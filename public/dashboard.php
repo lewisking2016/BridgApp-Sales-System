@@ -12,6 +12,20 @@ $role  = $user['role'];
 $uid   = (int) $user['id'];
 $isTeamView = in_array($role, ['admin', 'manager', 'stakeholder'], true);
 
+/** Build last 5 weekdays (Mon–Fri) ISO dates and single-letter labels. */
+function last_five_weekdays(): array
+{
+    $days = [];
+    $d = new DateTimeImmutable('today');
+    while (count($days) < 5) {
+        if ((int) $d->format('N') <= 5) {
+            $days[] = ['iso' => $d->format('Y-m-d'), 'lbl' => $d->format('D')];
+        }
+        $d = $d->modify('-1 day');
+    }
+    return array_reverse($days);
+}
+
 ui_shell_start([
     'title'  => $role === 'rep' ? 'My Overview' : ($role === 'stakeholder' ? 'Executive Overview' : 'Team Overview'),
     'active' => 'dashboard',
@@ -22,12 +36,19 @@ if ($isTeamView):
     $activeAccounts = (int) $pdo->query("SELECT COUNT(*) FROM accounts WHERE status = 'active'")->fetchColumn();
     $mrrCents       = (int) $pdo->query("SELECT COALESCE(SUM(monthly_fee_cents), 0) FROM accounts WHERE status = 'active'")->fetchColumn();
     $pipelineVal    = (int) $pdo->query("SELECT COALESCE(SUM(estimated_value_cents), 0) FROM leads WHERE status NOT IN ('won','lost')")->fetchColumn();
+    $openLeadsCount = (int) $pdo->query("SELECT COUNT(*) FROM leads WHERE status NOT IN ('won','lost')")->fetchColumn();
     $clockedIn      = (int) $pdo->query("SELECT COUNT(*) FROM attendance WHERE work_date = '{$today}' AND clock_in_time IS NOT NULL AND clock_out_time IS NULL")->fetchColumn();
     $visitsToday    = (int) $pdo->query("SELECT COUNT(*) FROM visits WHERE DATE(check_in_time) = '{$today}'")->fetchColumn();
     $callsToday     = (int) $pdo->query("SELECT COUNT(*) FROM calls WHERE DATE(call_time) = '{$today}'")->fetchColumn();
+    $teamTarget     = (int) $pdo->query("SELECT COALESCE(SUM(t.daily_visit_target), 0) FROM users u LEFT JOIN territories t ON t.id = u.territory_id WHERE u.role = 'rep' AND u.status = 'active'")->fetchColumn();
+    $teamTarget     = max(1, $teamTarget > 0 ? $teamTarget : 15);
+    $visitPct       = (int) min(100, round(($visitsToday / $teamTarget) * 100));
     $openFlags      = (int) $pdo->query("SELECT COUNT(*) FROM integrity_flags WHERE status = 'open'")->fetchColumn();
     $pendingLeaves  = (int) $pdo->query("SELECT COUNT(*) FROM leave_requests WHERE status = 'pending'")->fetchColumn();
     $activeReps     = (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'rep' AND status = 'active'")->fetchColumn();
+    $queuedEmails   = (int) $pdo->query("SELECT COUNT(*) FROM email_log WHERE status = 'queued'")->fetchColumn();
+    $staleDays      = max(1, (int) get_setting('stale_lead_days', '14'));
+    $staleLeads     = (int) $pdo->query("SELECT COUNT(*) FROM leads WHERE status NOT IN ('won','lost') AND updated_at < (NOW() - INTERVAL {$staleDays} DAY)")->fetchColumn();
 
     $stageMap = [];
     foreach ($pdo->query("SELECT status, COUNT(*) AS cnt FROM leads GROUP BY status")->fetchAll() as $row) {
@@ -43,8 +64,69 @@ if ($isTeamView):
         ['label' => 'Won',           'count' => $stageMap['won'] ?? 0],
     ];
 
+    // 7-day visits sparkline
+    $sparkPoints = [];
+    $vByDay = [];
+    foreach ($pdo->query("SELECT DATE(check_in_time) AS d, COUNT(*) AS cnt FROM visits WHERE check_in_time >= (CURDATE() - INTERVAL 6 DAY) GROUP BY DATE(check_in_time)")->fetchAll() as $r) {
+        $vByDay[$r['d']] = (int) $r['cnt'];
+    }
+    for ($i = 6; $i >= 0; $i--) {
+        $iso = date('Y-m-d', strtotime("-{$i} days"));
+        $sparkPoints[] = ['label' => date('D', strtotime($iso)), 'value' => $vByDay[$iso] ?? 0];
+    }
+
+    // Active reps leaderboard + average diligence score
+    $repList = $pdo->query("SELECT id, name FROM users WHERE role = 'rep' AND status = 'active' ORDER BY name ASC LIMIT 8")->fetchAll();
+    $leaderboard = [];
+    $scoreSum = 0;
+    foreach ($repList as $r) {
+        $rid = (int) $r['id'];
+        $s = calculate_diligence_score($rid);
+        $scoreSum += $s;
+        $v7 = (int) $pdo->query("SELECT COUNT(*) FROM visits WHERE user_id = {$rid} AND check_in_time >= (CURDATE() - INTERVAL 7 DAY)")->fetchColumn();
+        $c7 = (int) $pdo->query("SELECT COUNT(*) FROM calls WHERE user_id = {$rid} AND call_time >= (CURDATE() - INTERVAL 7 DAY)")->fetchColumn();
+        $leaderboard[] = ['label' => $r['name'], 'value' => ($v7 * 10) + ($c7 * 5) + $s];
+    }
+    usort($leaderboard, fn($a, $b) => $b['value'] <=> $a['value']);
+    $avgDiligence = count($repList) > 0 ? (int) round($scoreSum / count($repList)) : 0;
+
+    // 5-weekday attendance heatmap
+    $weekdays = last_five_weekdays();
+    $heatDays = array_map(fn($w) => substr($w['lbl'], 0, 1), $weekdays);
+    $heatRows = [];
+    foreach ($repList as $r) {
+        $rid = (int) $r['id'];
+        $attMap = [];
+        $aq = $pdo->prepare('SELECT work_date, status FROM attendance WHERE user_id = ? AND work_date >= ?');
+        $aq->execute([$rid, $weekdays[0]['iso']]);
+        foreach ($aq->fetchAll() as $ar) {
+            $attMap[$ar['work_date']] = $ar['status'];
+        }
+        $marks = [];
+        foreach ($weekdays as $wd) {
+            $marks[] = $attMap[$wd['iso']] ?? 'empty';
+        }
+        $heatRows[] = ['name' => $r['name'], 'marks' => $marks];
+    }
+
+    // Recent field route strip
+    $recentVisits = $pdo->query(
+        "SELECT v.business_name, v.check_in_time, v.geofence_status, v.distance_metres, u.name AS rep_name
+         FROM visits v JOIN users u ON u.id = v.user_id
+         ORDER BY v.check_in_time DESC LIMIT 5"
+    )->fetchAll();
+    $routeStops = array_map(function ($v) {
+        $dist = $v['distance_metres'] !== null ? ' (' . (int) $v['distance_metres'] . 'm)' : '';
+        return [
+            'business' => $v['business_name'],
+            'meta'     => $v['rep_name'] . ' · ' . ucfirst(str_replace('_', ' ', $v['geofence_status'])) . $dist,
+            'time'     => date('H:i', strtotime($v['check_in_time'])),
+            'status'   => $v['geofence_status'] === 'verified' ? 'verified' : ($v['geofence_status'] === 'unverified' ? 'unverified' : 'pending'),
+        ];
+    }, $recentVisits);
+
     $renewalsDue = $pdo->query(
-        "SELECT a.business_name, a.plan, a.renewal_date, u.name AS owner_name
+        "SELECT a.business_name, a.plan, a.renewal_date, a.monthly_fee_cents, u.name AS owner_name
          FROM accounts a JOIN users u ON u.id = a.assigned_to
          WHERE a.status = 'active' AND a.renewal_date BETWEEN CURDATE() AND (CURDATE() + INTERVAL 14 DAY)
          ORDER BY a.renewal_date ASC LIMIT 6"
@@ -59,44 +141,115 @@ if ($isTeamView):
     if (user_can($user, 'settings')) $acts .= ui_button_link('Roles & Settings', '/settings/index.php', 'secondary', 'md', 'settings');
     if (user_can($user, 'leads'))    $acts .= ui_button_link('New Lead', '/leads/create.php', 'primary', 'md', 'plus');
 
-    ui_page_header($heading, date('l, j F Y') . ' · One dashboard, modules tailored to your role.', 'BridgApp CRM / Overview', $acts);
+    ui_page_header($heading, date('l, j F Y') . ' · Live team execution, pipeline, and integrity across BridgApp.', 'BridgApp CRM / Overview', $acts);
     ?>
     <div class="ba-duty-banner rise rise-1">
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
         <?= ui_status_pill($clockedIn > 0 ? 'ok' : 'warn', "{$clockedIn} of {$activeReps} reps clocked in") ?>
-        <span style="font-size:13px;color:var(--text-muted);"><?= $pendingLeaves ?> pending leave · <?= $openFlags ?> open integrity flag<?= $openFlags === 1 ? '' : 's' ?></span>
+        <span style="font-size:13px;color:var(--text-muted);"><?= $pendingLeaves ?> pending leave · <?= $staleLeads ?> stale leads · <?= $queuedEmails ?> queued email<?= $queuedEmails === 1 ? '' : 's' ?></span>
       </div>
       <?php if (user_can($user, 'reports')): ?>
         <?= ui_button_link('Open Reports', '/reports/index.php', 'secondary', 'sm', 'chart') ?>
       <?php endif; ?>
     </div>
 
+    <!-- Row 1: KPI Cards -->
     <div class="ba-kpi-grid rise rise-1" style="margin-bottom:16px;">
-      <?= ui_kpi_card(['label' => 'Active MRR', 'value' => format_kes_cents($mrrCents), 'note' => "{$activeAccounts} paying account" . ($activeAccounts === 1 ? '' : 's'), 'icon' => 'accounts', 'mode' => 'ink']) ?>
-      <?= ui_kpi_card(['label' => 'Pipeline Value', 'value' => format_kes_cents($pipelineVal), 'note' => 'Open opportunities', 'icon' => 'chart']) ?>
-      <?= ui_kpi_card(['label' => 'Visits Today', 'value' => (string) $visitsToday, 'note' => "{$callsToday} calls logged today", 'icon' => 'visit']) ?>
-      <?= ui_kpi_card(['label' => 'Integrity Flags', 'value' => (string) $openFlags, 'note' => $openFlags === 0 ? 'All records look clean' : 'Needs manager review', 'icon' => 'shield', 'tone' => $openFlags > 0 ? 'warn' : 'ok']) ?>
+      <?= ui_kpi_card([
+          'label' => 'Active MRR',
+          'value' => format_kes_cents($mrrCents),
+          'note'  => "{$activeAccounts} paying account" . ($activeAccounts === 1 ? '' : 's'),
+          'icon'  => 'accounts',
+          'mode'  => 'ink',
+          'delta' => ['text' => count($renewalsDue) . ' renewing in 14d', 'tone' => count($renewalsDue) > 0 ? 'warn' : 'ok'],
+      ]) ?>
+      <?= ui_kpi_card([
+          'label' => 'Pipeline Value',
+          'value' => format_kes_cents($pipelineVal),
+          'note'  => "{$openLeadsCount} open opportunit" . ($openLeadsCount === 1 ? 'y' : 'ies'),
+          'icon'  => 'chart',
+          'delta' => ['text' => ($stageMap['won'] ?? 0) . ' won total', 'tone' => 'ok'],
+      ]) ?>
+      <?= ui_kpi_card([
+          'label' => 'Visits Today',
+          'value' => "{$visitsToday} / {$teamTarget}",
+          'note'  => "{$callsToday} calls logged today",
+          'icon'  => 'visit',
+          'meter' => ['value' => $visitPct, 'ok' => $visitPct >= 40],
+      ]) ?>
+      <?= ui_kpi_card([
+          'label' => 'Integrity Flags',
+          'value' => (string) $openFlags,
+          'note'  => $openFlags === 0 ? 'All records verified' : 'Unverified / short visits',
+          'icon'  => 'shield',
+          'tone'  => $openFlags > 0 ? 'warn' : 'ok',
+          'delta' => ['text' => $openFlags > 0 ? 'Review needed' : 'Healthy', 'tone' => $openFlags > 0 ? 'warn' : 'ok'],
+      ]) ?>
     </div>
 
-    <div class="ba-grid-main rise rise-2">
+    <!-- Row 2: Pipeline Funnel + Team Diligence & 7-day Visits -->
+    <div class="ba-grid-main rise rise-2" style="margin-bottom:16px;">
       <?php ui_card_open(); ?>
-        <?php ui_card_head('Pipeline by stage', 'All leads across territories'); ?>
+        <?php ui_card_head('Pipeline by stage', 'All leads across territories', user_can($user, 'leads') ? ui_button_link('View Leads', '/leads/index.php', 'secondary', 'sm') : ''); ?>
         <?= ui_funnel_bars($pipelineStages) ?>
       <?php ui_card_close(); ?>
 
       <?php ui_card_open(); ?>
-        <?php ui_card_head('Renewals due (14 days)', 'Active accounts nearing renewal'); ?>
+        <?php ui_card_head('Team diligence & 7-day visits', 'Average weekly score across active sales reps'); ?>
+        <?= ui_radial_gauge($avgDiligence, 'Avg weekly diligence') ?>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+          <p class="ba-microlabel" style="margin-bottom:8px;">Visits — last 7 days</p>
+          <?= ui_sparkline_strip($sparkPoints) ?>
+        </div>
+      <?php ui_card_close(); ?>
+    </div>
+
+    <!-- Row 3: Leaderboard + Attendance Heatmap -->
+    <div class="ba-grid-2 rise rise-3" style="margin-bottom:16px;">
+      <?php ui_card_open(); ?>
+        <?php ui_card_head('Rep leaderboard (7 days)', 'Ranked by verified visits, calls & diligence score'); ?>
+        <?php if (empty($leaderboard)): ?>
+          <?= ui_empty_state('No active sales reps', 'Add sales reps under Users to populate the leaderboard.', user_can($user, 'users') ? ui_button_link('Add Rep', '/users/create.php', 'primary', 'sm', 'plus') : '') ?>
+        <?php else: ?>
+          <?= ui_standings_bars($leaderboard) ?>
+        <?php endif; ?>
+      <?php ui_card_close(); ?>
+
+      <?php ui_card_open(); ?>
+        <?php ui_card_head('Attendance heatmap', 'Last 5 weekdays (✓ Present · L Leave · ✕ Absent)', user_can($user, 'attendance') ? ui_button_link('Attendance', '/attendance/index.php', 'secondary', 'sm') : ''); ?>
+        <?php if (empty($heatRows)): ?>
+          <?= ui_empty_state('No attendance data yet', 'Weekday marks appear once reps clock in.') ?>
+        <?php else: ?>
+          <?= ui_weekday_heatmap($heatDays, $heatRows) ?>
+        <?php endif; ?>
+      <?php ui_card_close(); ?>
+    </div>
+
+    <!-- Row 4: Recent Field Route + Renewals Due -->
+    <div class="ba-grid-2 rise rise-4">
+      <?php ui_card_open(); ?>
+        <?php ui_card_head('Recent field visits', 'Latest GPS-verified shop check-ins', user_can($user, 'visits') ? ui_button_link('All Visits', '/visits/index.php', 'secondary', 'sm') : ''); ?>
+        <?php if (empty($routeStops)): ?>
+          <?= ui_empty_state('No visits recorded yet', 'Field visits logged by reps will stream here in order.') ?>
+        <?php else: ?>
+          <?= ui_route_strip($routeStops) ?>
+        <?php endif; ?>
+      <?php ui_card_close(); ?>
+
+      <?php ui_card_open(); ?>
+        <?php ui_card_head('Renewals due (14 days)', 'Active accounts nearing renewal', user_can($user, 'accounts') ? ui_button_link('Accounts', '/accounts/index.php', 'secondary', 'sm') : ''); ?>
         <?php if (empty($renewalsDue)): ?>
-          <?= ui_empty_state('No renewals due soon', 'Accounts renewing within 14 days appear here.') ?>
+          <?= ui_empty_state('No renewals due soon', 'Active accounts renewing within 14 days appear here.') ?>
         <?php else: ?>
           <div class="ba-table-wrap">
             <table class="ba-table">
-              <thead><tr><th>Account</th><th>Plan</th><th>Renewal</th></tr></thead>
+              <thead><tr><th>Account</th><th>Plan</th><th>Fee</th><th>Renewal</th></tr></thead>
               <tbody>
                 <?php foreach ($renewalsDue as $r): ?>
                   <tr>
                     <td><strong><?= e($r['business_name']) ?></strong><div style="font-size:12px;color:var(--text-muted);"><?= e($r['owner_name']) ?></div></td>
                     <td><?= e(ucfirst($r['plan'])) ?></td>
+                    <td class="ba-tabular"><?= e(format_kes_cents((int) $r['monthly_fee_cents'])) ?></td>
                     <td class="ba-tabular"><?= e($r['renewal_date']) ?></td>
                   </tr>
                 <?php endforeach; ?>
@@ -106,14 +259,24 @@ if ($isTeamView):
         <?php endif; ?>
       <?php ui_card_close(); ?>
     </div>
+
 <?php else:
+    // SALES REP OVERVIEW — strictly scoped to session user_id
     $attStmt = $pdo->prepare('SELECT * FROM attendance WHERE user_id = ? AND work_date = ? LIMIT 1');
     $attStmt->execute([$uid, $today]);
     $duty = $attStmt->fetch();
 
+    $dailyTarget = $duty ? max(1, (int) $duty['target_visits']) : 15;
+    if (!$duty && !empty($user['territory_id'])) {
+        $tq = $pdo->prepare('SELECT daily_visit_target FROM territories WHERE id = ? LIMIT 1');
+        $tq->execute([(int) $user['territory_id']]);
+        $dailyTarget = max(1, (int) ($tq->fetchColumn() ?: 15));
+    }
+
     $vStmt = $pdo->prepare('SELECT COUNT(*) FROM visits WHERE user_id = ? AND DATE(check_in_time) = ?');
     $vStmt->execute([$uid, $today]);
     $myVisits = (int) $vStmt->fetchColumn();
+    $myVisitPct = (int) min(100, round(($myVisits / $dailyTarget) * 100));
 
     $cStmt = $pdo->prepare('SELECT COUNT(*) FROM calls WHERE user_id = ? AND DATE(call_time) = ?');
     $cStmt->execute([$uid, $today]);
@@ -122,6 +285,47 @@ if ($isTeamView):
     $lStmt = $pdo->prepare("SELECT COUNT(*) FROM leads WHERE assigned_to = ? AND status NOT IN ('won','lost')");
     $lStmt->execute([$uid]);
     $myOpenLeads = (int) $lStmt->fetchColumn();
+
+    // Rep pipeline breakdown
+    $myStageMap = [];
+    $ms = $pdo->prepare('SELECT status, COUNT(*) AS cnt FROM leads WHERE assigned_to = ? GROUP BY status');
+    $ms->execute([$uid]);
+    foreach ($ms->fetchAll() as $row) {
+        $myStageMap[$row['status']] = (int) $row['cnt'];
+    }
+    $myPipeline = [
+        ['label' => 'New',           'count' => $myStageMap['new'] ?? 0],
+        ['label' => 'Contacted',     'count' => $myStageMap['contacted'] ?? 0],
+        ['label' => 'Demo booked',   'count' => $myStageMap['demo_booked'] ?? 0],
+        ['label' => 'Proposal sent', 'count' => $myStageMap['proposal_sent'] ?? 0],
+        ['label' => 'Won',           'count' => $myStageMap['won'] ?? 0],
+    ];
+
+    // Rep 7-day visits sparkline
+    $myByDay = [];
+    $sp = $pdo->prepare('SELECT DATE(check_in_time) AS d, COUNT(*) AS cnt FROM visits WHERE user_id = ? AND check_in_time >= (CURDATE() - INTERVAL 6 DAY) GROUP BY DATE(check_in_time)');
+    $sp->execute([$uid]);
+    foreach ($sp->fetchAll() as $r) {
+        $myByDay[$r['d']] = (int) $r['cnt'];
+    }
+    $mySpark = [];
+    for ($i = 6; $i >= 0; $i--) {
+        $iso = date('Y-m-d', strtotime("-{$i} days"));
+        $mySpark[] = ['label' => date('D', strtotime($iso)), 'value' => $myByDay[$iso] ?? 0];
+    }
+
+    // Rep recent visits route strip
+    $rv = $pdo->prepare('SELECT business_name, check_in_time, geofence_status, distance_metres FROM visits WHERE user_id = ? ORDER BY check_in_time DESC LIMIT 5');
+    $rv->execute([$uid]);
+    $myRoute = array_map(function ($v) {
+        $dist = $v['distance_metres'] !== null ? ' (' . (int) $v['distance_metres'] . 'm)' : '';
+        return [
+            'business' => $v['business_name'],
+            'meta'     => ucfirst(str_replace('_', ' ', $v['geofence_status'])) . $dist,
+            'time'     => date('H:i', strtotime($v['check_in_time'])),
+            'status'   => $v['geofence_status'] === 'verified' ? 'verified' : ($v['geofence_status'] === 'unverified' ? 'unverified' : 'pending'),
+        ];
+    }, $rv->fetchAll());
 
     $tStmt = $pdo->prepare("SELECT id, title, due_date FROM tasks WHERE user_id = ? AND status = 'open' ORDER BY due_date ASC LIMIT 6");
     $tStmt->execute([$uid]);
@@ -152,15 +356,40 @@ if ($isTeamView):
     </div>
 
     <div class="ba-kpi-grid rise rise-1" style="margin-bottom:16px;">
-      <?= ui_kpi_card(['label' => 'Visits Today', 'value' => (string) $myVisits, 'icon' => 'visit', 'mode' => 'ink']) ?>
-      <?= ui_kpi_card(['label' => 'Calls Today', 'value' => (string) $myCalls, 'icon' => 'call']) ?>
-      <?= ui_kpi_card(['label' => 'My Open Leads', 'value' => (string) $myOpenLeads, 'icon' => 'leads']) ?>
-      <?= ui_kpi_card(['label' => 'Annual Leave Left', 'value' => $leaveRemaining . 'd', 'icon' => 'leave']) ?>
+      <?= ui_kpi_card(['label' => 'Visits Today', 'value' => "{$myVisits} / {$dailyTarget}", 'icon' => 'visit', 'mode' => 'ink', 'meter' => ['value' => $myVisitPct, 'ok' => $myVisitPct >= 40]]) ?>
+      <?= ui_kpi_card(['label' => 'Calls Today', 'value' => (string) $myCalls, 'note' => 'Logged today', 'icon' => 'call']) ?>
+      <?= ui_kpi_card(['label' => 'My Open Leads', 'value' => (string) $myOpenLeads, 'note' => ($myStageMap['won'] ?? 0) . ' won', 'icon' => 'leads']) ?>
+      <?= ui_kpi_card(['label' => 'Annual Leave Left', 'value' => $leaveRemaining . 'd', 'note' => 'Remaining this year', 'icon' => 'leave']) ?>
     </div>
 
-    <div class="ba-grid-2 rise rise-2">
+    <div class="ba-grid-2 rise rise-2" style="margin-bottom:16px;">
       <?php ui_card_open(); ?>
-        <?php ui_card_head('My open tasks', 'Must be completed or noted before clock-out'); ?>
+        <?php ui_card_head('My diligence & 7-day visits', 'Weekly performance score'); ?>
+        <?= ui_radial_gauge(calculate_diligence_score($uid), 'Weekly diligence') ?>
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+          <p class="ba-microlabel" style="margin-bottom:8px;">My visits — last 7 days</p>
+          <?= ui_sparkline_strip($mySpark) ?>
+        </div>
+      <?php ui_card_close(); ?>
+
+      <?php ui_card_open(); ?>
+        <?php ui_card_head('My pipeline', 'Your opportunities by stage', ui_button_link('View Leads', '/leads/index.php', 'secondary', 'sm')); ?>
+        <?= ui_funnel_bars($myPipeline) ?>
+      <?php ui_card_close(); ?>
+    </div>
+
+    <div class="ba-grid-2 rise rise-3">
+      <?php ui_card_open(); ?>
+        <?php ui_card_head('My recent visits', 'Latest GPS check-ins'); ?>
+        <?php if (empty($myRoute)): ?>
+          <?= ui_empty_state('No visits logged yet', 'Log your first shop visit to build your route.') ?>
+        <?php else: ?>
+          <?= ui_route_strip($myRoute) ?>
+        <?php endif; ?>
+      <?php ui_card_close(); ?>
+
+      <?php ui_card_open(); ?>
+        <?php ui_card_head('My open tasks', 'Must be completed or noted before clock-out', ui_button_link('Tasks', '/tasks/index.php', 'secondary', 'sm')); ?>
         <?php if (empty($myTasks)): ?>
           <?= ui_empty_state('No open tasks', 'You are all caught up for today.') ?>
         <?php else: ?>
@@ -171,11 +400,6 @@ if ($isTeamView):
             </table>
           </div>
         <?php endif; ?>
-      <?php ui_card_close(); ?>
-
-      <?php ui_card_open(); ?>
-        <?php ui_card_head('My diligence score', '40% visits · 25% calls · 20% follow-ups · 15% won'); ?>
-        <?= ui_radial_gauge(calculate_diligence_score($uid), 'Weekly diligence') ?>
       <?php ui_card_close(); ?>
     </div>
 <?php endif;
