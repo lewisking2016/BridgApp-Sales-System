@@ -182,6 +182,27 @@ html, body {
   text-rendering: optimizeLegibility;
 }
 
+/* Hide visible scrollbars across the entire system while preserving smooth scroll */
+html,
+body,
+.ba-sidebar,
+.ba-sheet-body,
+.ba-table-wrap,
+[style*="overflow"] {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.ba-sidebar::-webkit-scrollbar,
+.ba-sheet-body::-webkit-scrollbar,
+.ba-table-wrap::-webkit-scrollbar,
+[style*="overflow"]::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 ::selection {
   background: var(--accent-200);
   color: #0b241c;
