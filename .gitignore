@@ -5,3 +5,8 @@ storage/backups/*
 !storage/backups/.gitkeep
 .DS_Store
 Thumbs.db
+
+# Local AI skills, docs, and UI reference package (keep local, do not push)
+.agents/
+docs/
+frontend/

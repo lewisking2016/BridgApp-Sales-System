@@ -1,4 +1,6 @@
-/* BridgApp CRM — Active PHP UI behaviors (vanilla JS, zero deps) */
+/* BridgApp CRM — Active PHP UI behaviors (vanilla JS, zero deps)
+ * Includes Mandela MobileNav clone: floating pill dock + 2-col module sheet + sub-page drill-down
+ */
 (function () {
   "use strict";
 
@@ -54,6 +56,77 @@
       const mode = btn.getAttribute("data-view-btn");
       try { localStorage.setItem(VIEW_KEY, mode); } catch (_) {}
       applyView(mode);
+    });
+  }
+
+  /* Mandela MobileNav clone: slide-up 2-column Menu sheet + sub-page drill-down */
+  function initMobileSheet() {
+    const moreBtn = document.querySelector("[data-sheet-toggle]");
+    const sheet = document.querySelector("[data-mobile-sheet]");
+    const backdrop = document.querySelector("[data-mobile-backdrop]");
+    if (!moreBtn || !sheet || !backdrop) return;
+
+    const closeBtn = sheet.querySelector("[data-sheet-close]");
+    const backBtn = sheet.querySelector("[data-sheet-back]");
+    const titleWrap = sheet.querySelector("[data-sheet-title-wrap]");
+    const gridView = sheet.querySelector("[data-sheet-grid]");
+    const subViews = sheet.querySelectorAll("[data-sheet-sub]");
+    const backLabel = sheet.querySelector("[data-sheet-back-label]");
+
+    function showGrid() {
+      subViews.forEach((el) => { el.hidden = true; });
+      if (gridView) gridView.hidden = false;
+      if (backBtn) backBtn.hidden = true;
+      if (titleWrap) titleWrap.hidden = false;
+    }
+
+    function openSheet() {
+      showGrid();
+      sheet.hidden = false;
+      backdrop.hidden = false;
+      moreBtn.setAttribute("aria-expanded", "true");
+      moreBtn.classList.add("is-active");
+      document.body.style.overflow = "hidden";
+      if (closeBtn) closeBtn.focus();
+    }
+
+    function closeSheet() {
+      sheet.hidden = true;
+      backdrop.hidden = true;
+      moreBtn.setAttribute("aria-expanded", "false");
+      if (!moreBtn.dataset.moreCurrent) moreBtn.classList.remove("is-active");
+      document.body.style.overflow = "";
+      moreBtn.focus();
+    }
+
+    moreBtn.addEventListener("click", () => {
+      if (sheet.hidden) openSheet();
+      else closeSheet();
+    });
+    backdrop.addEventListener("click", closeSheet);
+    if (closeBtn) closeBtn.addEventListener("click", closeSheet);
+    if (backBtn) backBtn.addEventListener("click", showGrid);
+
+    sheet.addEventListener("click", (e) => {
+      const drill = e.target.closest("[data-open-sub]");
+      if (!drill) return;
+      const key = drill.getAttribute("data-open-sub");
+      const name = drill.getAttribute("data-sub-label") || key;
+      const target = sheet.querySelector(`[data-sheet-sub="${key}"]`);
+      if (!target) return;
+      if (gridView) gridView.hidden = true;
+      subViews.forEach((el) => { el.hidden = true; });
+      target.hidden = false;
+      if (backLabel) backLabel.textContent = name;
+      if (backBtn) backBtn.hidden = false;
+      if (titleWrap) titleWrap.hidden = true;
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !sheet.hidden) {
+        if (backBtn && !backBtn.hidden) showGrid();
+        else closeSheet();
+      }
     });
   }
 
@@ -141,6 +214,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     initTheme();
     initViewToggle();
+    initMobileSheet();
     initFilteredPickers();
   });
 })();

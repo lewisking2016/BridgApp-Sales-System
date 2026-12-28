@@ -29,6 +29,10 @@ function ui_icon(string $name, int $size = 18): string
         'plus'      => '<path d="M12 5v14M5 12h14"/>',
         'check'     => '<path d="M20 6 9 17l-5-5"/>',
         'alert'     => '<path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>',
+        'ellipsis'  => '<circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/><circle cx="5" cy="12" r="1.4"/>',
+        'x'         => '<path d="M18 6 6 18M6 6l12 12"/>',
+        'chevron-r' => '<path d="m9 18 6-6-6-6"/>',
+        'arrow-l'   => '<path d="M19 12H5m6 6-6-6 6-6"/>',
     ];
     $d = $paths[$name] ?? $paths['chart'];
     return '<svg viewBox="0 0 24 24" width="' . $size . '" height="' . $size . '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $d . '</svg>';
@@ -151,28 +155,164 @@ function ui_shell_start(array $opts): void
       </header>
       <main class="ba-main" data-view="cards">
     <?php
+    $GLOBALS['__ba_nav_items']   = $navItems;
     $GLOBALS['__ba_mobile_tabs'] = $mobileTabs;
     $GLOBALS['__ba_active_nav']  = $active;
 }
 
-/** Close main shell and render mobile 5-tab bottom navigation. */
+/** Sub-page drill-down links for the Mandela MobileNav Menu sheet. */
+function ui_module_subpages(string $key): array
+{
+    return match ($key) {
+        'leads'      => [['label' => 'All Leads', 'href' => '/leads/index.php'], ['label' => 'New Lead', 'href' => '/leads/create.php']],
+        'visits'     => [['label' => 'Visit Log', 'href' => '/visits/index.php'], ['label' => 'Log Shop Visit', 'href' => '/visits/create.php']],
+        'calls'      => [['label' => 'Call Log', 'href' => '/calls/index.php'], ['label' => 'Log Call', 'href' => '/calls/create.php']],
+        'accounts'   => [['label' => 'Active Accounts', 'href' => '/accounts/index.php'], ['label' => 'New Account', 'href' => '/accounts/create.php']],
+        'attendance' => [['label' => 'Clock In / Out', 'href' => '/attendance/clock.php'], ['label' => 'Team Attendance', 'href' => '/attendance/index.php'], ['label' => 'Shift History', 'href' => '/attendance/history.php']],
+        'leave'      => [['label' => 'My Balances', 'href' => '/leave/index.php'], ['label' => 'Request Leave', 'href' => '/leave/request.php'], ['label' => 'Approvals', 'href' => '/leave/approvals.php']],
+        'tasks'      => [['label' => 'Open Tasks', 'href' => '/tasks/index.php'], ['label' => 'Assign Task', 'href' => '/tasks/create.php']],
+        'reports'    => [['label' => 'Summary', 'href' => '/reports/index.php'], ['label' => 'Team Weekly', 'href' => '/reports/team_weekly.php'], ['label' => 'Accounts & Renewals', 'href' => '/reports/accounts.php'], ['label' => 'Integrity Flags', 'href' => '/reports/integrity.php']],
+        'emails'     => [['label' => 'Email Log', 'href' => '/emails/index.php'], ['label' => 'Compose', 'href' => '/emails/compose.php'], ['label' => 'Templates', 'href' => '/emails/templates.php']],
+        'users'      => [['label' => 'Directory', 'href' => '/users/index.php'], ['label' => 'New User', 'href' => '/users/create.php']],
+        default      => [],
+    };
+}
+
+/** Close main shell and render Mandela MobileNav clone (floating pill dock + slide-up sheet). */
 function ui_shell_end(string $assetBase = '/assets'): void
 {
-    $mobileTabs = $GLOBALS['__ba_mobile_tabs'] ?? [];
-    $active     = $GLOBALS['__ba_active_nav'] ?? '';
+    $navItems  = $GLOBALS['__ba_nav_items'] ?? [];
+    $active    = $GLOBALS['__ba_active_nav'] ?? '';
+    $quickTabs = array_slice($navItems, 0, 4);
+    $moreCurrent = false;
+    foreach (array_slice($navItems, 4) as $extra) {
+        if (($extra['key'] ?? '') === $active) {
+            $moreCurrent = true;
+            break;
+        }
+    }
     ?>
       </main>
     </div>
   </div>
 </div>
 
-<nav class="ba-bottom-nav" aria-label="Mobile navigation">
-  <?php foreach ($mobileTabs as $tab): ?>
-    <a href="<?= e($tab['href']) ?>" class="ba-bottom-link<?= $active === $tab['key'] ? ' is-active' : '' ?>">
-      <?= ui_icon($tab['icon'], 19) ?>
-      <span><?= e($tab['label']) ?></span>
-    </a>
-  <?php endforeach; ?>
+<!-- Backdrop -->
+<div class="ba-mobile-backdrop" data-mobile-backdrop="" hidden></div>
+
+<!-- Slide-up Menu Sheet (Mandela MobileNav clone) -->
+<section
+  id="ba-mobile-menu"
+  class="ba-mobile-sheet"
+  role="dialog"
+  aria-modal="true"
+  aria-label="All modules"
+  data-mobile-sheet=""
+  hidden
+>
+  <div class="ba-sheet-head">
+    <span class="ba-sheet-handle" aria-hidden="true"></span>
+    <div class="ba-sheet-head-row">
+      <div data-sheet-title-wrap="">
+        <h2 class="ba-sheet-title">Menu</h2>
+        <p class="ba-sheet-sub">Tap a module to open</p>
+      </div>
+      <button type="button" class="ba-sheet-back" data-sheet-back="" hidden>
+        <?= ui_icon('arrow-l', 15) ?>
+        <span data-sheet-back-label="">Back</span>
+      </button>
+      <button type="button" class="ba-sheet-close" data-sheet-close="" aria-label="Close menu">
+        <?= ui_icon('x', 16) ?>
+      </button>
+    </div>
+  </div>
+
+  <div class="ba-sheet-body">
+    <ul class="ba-sheet-grid" data-sheet-grid="">
+      <?php foreach ($navItems as $item):
+          $key = $item['key'];
+          $children = ui_module_subpages($key);
+          $isAct = $key === $active;
+      ?>
+        <li>
+          <?php if (empty($children)): ?>
+            <a href="<?= e($item['href']) ?>" class="ba-sheet-tile<?= $isAct ? ' is-active' : '' ?>">
+              <span class="ba-sheet-icon" aria-hidden="true"><?= ui_icon($item['icon'], 18) ?></span>
+              <span class="ba-sheet-tile-name"><?= e($item['label']) ?></span>
+            </a>
+          <?php else: ?>
+            <button type="button" class="ba-sheet-tile<?= $isAct ? ' is-active' : '' ?>" data-open-sub="<?= e($key) ?>" data-sub-label="<?= e($item['label']) ?>">
+              <div class="ba-sheet-tile-top">
+                <span class="ba-sheet-icon" aria-hidden="true"><?= ui_icon($item['icon'], 18) ?></span>
+                <?= ui_icon('chevron-r', 15) ?>
+              </div>
+              <div>
+                <span class="ba-sheet-tile-name"><?= e($item['label']) ?></span>
+                <span class="ba-sheet-tile-meta"><?= count($children) ?> pages</span>
+              </div>
+            </button>
+          <?php endif; ?>
+        </li>
+      <?php endforeach; ?>
+      <li>
+        <a href="/logout.php" class="ba-sheet-tile">
+          <span class="ba-sheet-icon" aria-hidden="true"><?= ui_icon('x', 16) ?></span>
+          <span class="ba-sheet-tile-name">Sign out</span>
+        </a>
+      </li>
+    </ul>
+
+    <?php foreach ($navItems as $item):
+        $children = ui_module_subpages($item['key']);
+        if (empty($children)) continue;
+    ?>
+      <div data-sheet-sub="<?= e($item['key']) ?>" hidden>
+        <a href="<?= e($item['href']) ?>" class="ba-sheet-sublink ba-sheet-sublink--primary">
+          <span>Open <?= e($item['label']) ?></span>
+          <?= ui_icon('chevron-r', 16) ?>
+        </a>
+        <ul class="ba-sheet-sublist">
+          <?php foreach ($children as $child): ?>
+            <li>
+              <a href="<?= e($child['href']) ?>" class="ba-sheet-sublink">
+                <span><?= e($child['label']) ?></span>
+                <?= ui_icon('chevron-r', 15) ?>
+              </a>
+            </li>
+          <?php endforeach; ?>
+        </ul>
+      </div>
+    <?php endforeach; ?>
+  </div>
+</section>
+
+<!-- Floating Dark Pill Bottom Dock (4 quick tabs + More menu button) -->
+<nav class="ba-mobile-dock" aria-label="Mobile navigation">
+  <ul class="ba-mobile-dock-list">
+    <?php foreach ($quickTabs as $tab):
+        $isAct = ($tab['key'] ?? '') === $active;
+    ?>
+      <li>
+        <a href="<?= e($tab['href']) ?>" class="ba-dock-btn<?= $isAct ? ' is-active' : '' ?>" aria-label="<?= e($tab['label']) ?>" title="<?= e($tab['label']) ?>"<?= $isAct ? ' aria-current="page"' : '' ?>>
+          <?= ui_icon($tab['icon'], 20) ?>
+        </a>
+      </li>
+    <?php endforeach; ?>
+    <li>
+      <button
+        type="button"
+        class="ba-dock-btn<?= $moreCurrent ? ' is-active' : '' ?>"
+        aria-label="More sections"
+        title="More sections"
+        aria-expanded="false"
+        aria-controls="ba-mobile-menu"
+        data-sheet-toggle=""
+        <?= $moreCurrent ? 'data-more-current="1"' : '' ?>
+      >
+        <?= ui_icon('ellipsis', 20) ?>
+      </button>
+    </li>
+  </ul>
 </nav>
 
 <script src="<?= e($assetBase) ?>/js/bridgapp-ui.js"></script>
