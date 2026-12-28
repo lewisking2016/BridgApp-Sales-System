@@ -45,12 +45,15 @@ else: ?>
             <td><?= e(ucfirst($f['status'])) ?></td>
             <td>
               <?php if ($f['status'] === 'open'): ?>
-                <form method="post" style="display:flex;gap:6px;">
+                <form method="post" style="display:grid;gap:6px;min-width:190px;">
                   <?= csrf_field() ?><input type="hidden" name="flag_id" value="<?= (int) $f['id'] ?>">
-                  <button name="status" value="resolved" class="ba-btn ba-btn--primary ba-btn--sm" type="submit">Resolve</button>
-                  <button name="status" value="dismissed" class="ba-btn ba-btn--ghost ba-btn--sm" type="submit">Dismiss</button>
+                  <input type="text" name="resolution_note" class="ba-input" style="min-height:32px;padding:4px 8px;font-size:12px;" placeholder="Resolution note…">
+                  <div style="display:flex;gap:6px;">
+                    <button name="status" value="resolved" class="ba-btn ba-btn--primary ba-btn--sm" type="submit">Resolve</button>
+                    <button name="status" value="dismissed" class="ba-btn ba-btn--secondary ba-btn--sm" type="submit">Dismiss</button>
+                  </div>
                 </form>
-              <?php else: ?>—<?php endif; ?>
+              <?php else: ?><span style="font-size:12px;color:var(--text-muted);"><?= e($f['resolution_note'] ?? '—') ?></span><?php endif; ?>
             </td>
           </tr>
         <?php endforeach; ?>

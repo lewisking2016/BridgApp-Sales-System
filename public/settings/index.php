@@ -22,6 +22,11 @@ $settingKeys = [
     'email_from_address'         => 'From email address',
     'email_from_name'            => 'From display name',
     'email_reply_to'             => 'Reply-to email',
+    'daily_digest_time'          => 'Daily rep digest time (EAT, HH:MM)',
+    'manager_summary_time'       => 'Manager daily summary time (EAT, HH:MM)',
+    'followup_reminder_time'     => 'Follow-up reminder time (EAT, HH:MM)',
+    'clockin_reminder_time'      => 'Clock-in reminder time (EAT, HH:MM)',
+    'weekly_report_time'         => 'Weekly report time (EAT, HH:MM)',
     'google_maps_api_key'        => 'Google Maps API Key (HTTP-referrer restricted)',
 ];
 

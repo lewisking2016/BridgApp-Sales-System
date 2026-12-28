@@ -62,8 +62,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $geofenceStatus = 'verified';
             }
 
-            $now = date('Y-m-d H:i:s');
-            $checkOut = $dur !== null ? date('Y-m-d H:i:s', time() + 0) : null;
+            $nowTs = time();
+            $now = date('Y-m-d H:i:s', $nowTs);
+            $checkOut = $dur !== null ? date('Y-m-d H:i:s', $nowTs + ($dur * 60)) : null;
+            $nextStepText = trim((string) ($_POST['next_step'] ?? '')) ?: null;
+
+            // Duplicate visit detection (same lead within 2 hours)
+            $isDuplicate = false;
+            if ($leadId) {
+                $dupQ = $pdo->prepare('SELECT COUNT(*) FROM visits WHERE user_id = ? AND lead_id = ? AND check_in_time >= (NOW() - INTERVAL 2 HOUR)');
+                $dupQ->execute([$uid, $leadId]);
+                $isDuplicate = (int) $dupQ->fetchColumn() > 0;
+            }
+
             $ins = $pdo->prepare(
                 'INSERT INTO visits (user_id, lead_id, business_name, latitude, longitude, gps_accuracy_m, check_in_time, check_out_time, duration_minutes, geofence_status, distance_metres, notes)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -84,10 +95,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'visit', ?, 'visit_too_short', 'red', ?)")
                     ->execute([$uid, $visitId, "Duration {$dur} min is under minimum {$minDur} min."]);
             }
+            if ($isDuplicate) {
+                $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'visit', ?, 'duplicate_visit', 'amber', ?)")
+                    ->execute([$uid, $visitId, 'Same lead visited twice within 2 hours.']);
+            }
 
             if ($leadId) {
                 $pdo->prepare("INSERT INTO lead_activities (lead_id, user_id, type, outcome, notes, next_step) VALUES (?, ?, 'visit', ?, ?, ?)")
-                    ->execute([$leadId, $uid, $outcome, $notes, $nextStep]);
+                    ->execute([$leadId, $uid, $outcome, $notes, $nextStepText ?? $nextStep]);
                 if ($outcome === 'closed') {
                     $pdo->prepare("UPDATE leads SET status = 'won', next_follow_up = ? WHERE id = ?")->execute([$nextStep, $leadId]);
                 } elseif ($nextStep) {
@@ -138,9 +153,15 @@ if ($error !== ''): ?><div role="alert" style="margin-bottom:12px;padding:10px;b
       <input id="duration_minutes" name="duration_minutes" type="number" min="0" class="ba-input" style="width:100%;" placeholder="e.g. 15">
     </div>
   </div>
-  <div>
-    <label class="ba-label" for="next_follow_up">Next follow-up date</label>
-    <input id="next_follow_up" name="next_follow_up" type="date" class="ba-input" style="width:100%;">
+  <div class="ba-grid-2">
+    <div>
+      <label class="ba-label" for="next_follow_up">Next follow-up date</label>
+      <input id="next_follow_up" name="next_follow_up" type="date" class="ba-input" style="width:100%;">
+    </div>
+    <div>
+      <label class="ba-label" for="next_step">Next step / action</label>
+      <input id="next_step" name="next_step" class="ba-input" style="width:100%;" placeholder="e.g. Send quote & confirm demo">
+    </div>
   </div>
   <div>
     <label class="ba-label" for="notes">Visit notes</label>
