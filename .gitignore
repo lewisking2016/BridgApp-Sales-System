@@ -1,0 +1,7 @@
+app/config.php
+storage/logs/*
+storage/backups/*
+!storage/logs/.gitkeep
+!storage/backups/.gitkeep
+.DS_Store
+Thumbs.db

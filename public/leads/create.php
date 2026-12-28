@@ -1,0 +1,153 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/ui.php';
+
+[$user, $scope] = require_module('leads');
+$pdo = db();
+$uid = (int) $user['id'];
+$territories = $pdo->query('SELECT id, name FROM territories ORDER BY name ASC')->fetchAll();
+$reps = $scope === 'all' ? $pdo->query("SELECT id, name FROM users WHERE status = 'active' ORDER BY name ASC")->fetchAll() : [];
+
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verify_csrf($_POST['csrf_token'] ?? null)) {
+        $error = 'Security check expired.';
+    } else {
+        $biz = trim((string) ($_POST['business_name'] ?? ''));
+        $contact = trim((string) ($_POST['contact_person'] ?? ''));
+        $phone = trim((string) ($_POST['phone'] ?? ''));
+        $category = (string) ($_POST['category'] ?? 'other');
+        $loc = trim((string) ($_POST['location_text'] ?? ''));
+        $lat = trim((string) ($_POST['latitude'] ?? '')) !== '' ? (float) $_POST['latitude'] : null;
+        $lng = trim((string) ($_POST['longitude'] ?? '')) !== '' ? (float) $_POST['longitude'] : null;
+        $tid = trim((string) ($_POST['territory_id'] ?? '')) !== '' ? (int) $_POST['territory_id'] : null;
+        $source = (string) ($_POST['source'] ?? 'field');
+        $estKes = trim((string) ($_POST['estimated_value_kes'] ?? ''));
+        $estCents = $estKes !== '' ? (int) round(((float) $estKes) * 100) : null;
+        $followUp = trim((string) ($_POST['next_follow_up'] ?? '')) ?: null;
+        $notes = trim((string) ($_POST['notes'] ?? '')) ?: null;
+        $assignedTo = ($scope === 'all' && !empty($_POST['assigned_to'])) ? (int) $_POST['assigned_to'] : $uid;
+
+        if ($biz === '' || $loc === '') {
+            $error = 'Business name and location are required.';
+        } else {
+            $stmt = $pdo->prepare(
+                'INSERT INTO leads (business_name, contact_person, phone, category, location_text, latitude, longitude, territory_id, status, estimated_value_cents, source, assigned_to, created_by, next_follow_up, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'new\', ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                $biz, $contact ?: null, $phone ?: null, $category, $loc, $lat, $lng,
+                $tid, $estCents, $source, $assignedTo, $uid, $followUp, $notes,
+            ]);
+            $newId = (int) $pdo->lastInsertId();
+            audit_log($uid, 'lead.create', 'leads', $newId, null, ['business_name' => $biz, 'assigned_to' => $assignedTo]);
+            header('Location: /leads/view.php?id=' . $newId);
+            exit;
+        }
+    }
+}
+
+ui_shell_start(['title' => 'New Lead', 'active' => 'leads', 'user' => $user]);
+ui_page_header('New Lead', 'Record a new shop or business opportunity.', 'BridgApp CRM / Leads / New', ui_button_link('Back', '/leads/index.php', 'secondary', 'sm'));
+
+ui_card_open('rise');
+if ($error !== ''): ?>
+  <div role="alert" style="margin-bottom:14px;padding:10px 12px;border-radius:12px;background:var(--danger-bg);color:var(--danger);font-size:13px;"><?= e($error) ?></div>
+<?php endif; ?>
+<form method="post" style="display:grid;gap:14px;max-width:680px;">
+  <?= csrf_field() ?>
+  <div class="ba-grid-2">
+    <div>
+      <label class="ba-label" for="business_name">Business name *</label>
+      <input id="business_name" name="business_name" class="ba-input" style="width:100%;" required>
+    </div>
+    <div>
+      <label class="ba-label" for="contact_person">Contact person</label>
+      <input id="contact_person" name="contact_person" class="ba-input" style="width:100%;">
+    </div>
+  </div>
+  <div class="ba-grid-2">
+    <div>
+      <label class="ba-label" for="phone">Phone</label>
+      <input id="phone" name="phone" class="ba-input" style="width:100%;" placeholder="07XX XXX XXX">
+    </div>
+    <div>
+      <label class="ba-label" for="category">Category</label>
+      <select id="category" name="category" class="ba-select" style="width:100%;">
+        <?php foreach (['duka','minimart','pharmacy','hardware','liquor','restaurant','other'] as $cat): ?>
+          <option value="<?= e($cat) ?>"><?= e(ucfirst($cat)) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+  </div>
+  <div class="ba-grid-2">
+    <div>
+      <label class="ba-label" for="location_text">Location / Landmark *</label>
+      <input id="location_text" name="location_text" class="ba-input" style="width:100%;" placeholder="e.g. Luthuli Ave near Stage" required>
+    </div>
+    <div>
+      <label class="ba-label" for="territory_id">Territory</label>
+      <select id="territory_id" name="territory_id" class="ba-select" style="width:100%;">
+        <option value="">Select territory…</option>
+        <?php foreach ($territories as $t): ?>
+          <option value="<?= (int) $t['id'] ?>"><?= e($t['name']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">
+    <div>
+      <label class="ba-label" for="latitude">Latitude</label>
+      <input id="latitude" name="latitude" type="number" step="0.0000001" class="ba-input" style="width:100%;">
+    </div>
+    <div>
+      <label class="ba-label" for="longitude">Longitude</label>
+      <input id="longitude" name="longitude" type="number" step="0.0000001" class="ba-input" style="width:100%;">
+    </div>
+    <button type="button" class="ba-btn ba-btn--secondary ba-btn--md" onclick="BridgAppGPS({latEl:'#latitude',lngEl:'#longitude',statusEl:'#gps-status'})">Use GPS</button>
+  </div>
+  <p id="gps-status" style="margin:-6px 0 0;font-size:12px;color:var(--text-muted);"></p>
+  <div class="ba-grid-2">
+    <div>
+      <label class="ba-label" for="source">Source</label>
+      <select id="source" name="source" class="ba-select" style="width:100%;">
+        <?php foreach (['field','referral','inbound','campaign'] as $src): ?>
+          <option value="<?= e($src) ?>"><?= e(ucfirst($src)) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div>
+      <label class="ba-label" for="estimated_value_kes">Est. monthly value (KES)</label>
+      <input id="estimated_value_kes" name="estimated_value_kes" type="number" min="0" step="100" class="ba-input" style="width:100%;" placeholder="e.g. 5000">
+    </div>
+  </div>
+  <div class="ba-grid-2">
+    <div>
+      <label class="ba-label" for="next_follow_up">Next follow-up date</label>
+      <input id="next_follow_up" name="next_follow_up" type="date" class="ba-input" style="width:100%;">
+    </div>
+    <?php if ($scope === 'all'): ?>
+    <div>
+      <label class="ba-label" for="assigned_to">Assign to</label>
+      <select id="assigned_to" name="assigned_to" class="ba-select" style="width:100%;">
+        <?php foreach ($reps as $r): ?>
+          <option value="<?= (int) $r['id'] ?>"<?= (int) $r['id'] === $uid ? ' selected' : '' ?>><?= e($r['name']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <?php endif; ?>
+  </div>
+  <div>
+    <label class="ba-label" for="notes">Notes</label>
+    <textarea id="notes" name="notes" rows="3" class="ba-input" style="width:100%;"></textarea>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <?= ui_button('Save Lead', 'primary', 'md', 'submit', 'check') ?>
+    <?= ui_button_link('Cancel', '/leads/index.php', 'ghost', 'md') ?>
+  </div>
+</form>
+<?php
+ui_card_close();
+ui_shell_end();

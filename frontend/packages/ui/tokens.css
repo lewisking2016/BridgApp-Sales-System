@@ -1,0 +1,170 @@
+/* ============================================================
+   MANDELA BRAND COLORS — single source of visual truth.
+   v6: the "green ledger" edition, extracted from the approved
+   reference dashboard (image-to-code pass, 2026-09-11):
+
+   · CANVAS — pale sage (#edf0e5) with a floating WHITE shell.
+   · PINE — the deep green ramp (#0b211b → #102e26 family) is
+     the voice of text, headings and the deep panel. Ink is
+     still a ramp; it simply now carries the reference's
+     green-black cast.
+   · LIME — the single bright accent (#8de24f family): the
+     active nav pill, the one vivid button per screen, chip
+     wells. Lime is ENERGY, never status.
+   · Depth is hairline borders + barely-there shadows — the
+     reference is a flat, calm, rounded world (16px cards).
+
+   FLAT COLOR RULE: still NO gradients anywhere. Chroma is
+   meaning: ok/danger/warn for money & presence; lime for
+   navigation & the primary moment. Nothing else.
+
+   Type system: Poppins for everything display + UI headings
+   (geometric, rounded — the reference's signature), Inter for
+   dense UI text, Geist Mono for micro-labels + tabular
+   numerals. Every pairing AA minimum.
+   ============================================================ */
+:root {
+  /* Ink — Schoolhouse deep forest ink (#1c2a20) + muted (#6b7766). */
+  --ink-950: #1c2a20;    /* primary ink, headings, dark buttons */
+  --ink-900: #1c2a20;    /* body text */
+  --ink-800: #283a2d;    /* hover */
+  --ink-700: #364a3b;    /* secondary strong text */
+  --ink-600: #6b7766;    /* muted text, labels */
+  --ink-500: #6b7766;    /* small labels */
+  --ink-400: #8c9887;    /* large UI / icons only */
+  --ink-300: #b8c2b3;    /* placeholders, disabled */
+  --ink-200: #d5dcd1;
+
+  /* Paper — Schoolhouse sage neutrals (p50..p400). */
+  --paper-50: #f2f4ec;   /* floating shell, sidebar, inner panels, table header */
+  --paper-100: #ecefe3;  /* hover fills, soft buttons, meter track */
+  --paper-200: #e2e7d8;  /* skeletons, row rules, hatch stripe */
+  --paper-300: #dfe4d4;  /* standard 1px border */
+  --paper-400: #c8d0ba;  /* strong borders, chart baseline */
+
+  /* Accent — Schoolhouse Marigold / Amber (one loud surface + hatched series). */
+  --lime-50: #fef8ec;
+  --lime-100: #fdf0d5;   /* soft accent wells */
+  --lime-200: #fbe0a8;
+  --lime-300: #f6c96e;
+  --lime-400: #f0a22e;   /* --accent */
+  --lime-500: #f0a22e;   /* --accent marigold */
+  --lime-600: #e0791c;   /* --accent2 amber */
+  --lime-700: #c26514;
+  --accent: #f0a22e;
+  --accent-2: #e0791c;
+  --accent-hover: #e0791c;
+  --on-accent: #1c2a20;  /* ink on marigold — always --ink, never white */
+  --accent-soft: #fdf0d5;
+  /* Primary-tinted selection surface */
+  --primary-soft: color-mix(in srgb, var(--primary) 10%, var(--surface));
+
+  /* Pine / Ink primary buttons */
+  --pine-50: #f2f4ec;
+  --pine-100: #ecefe3;
+  --pine-200: #d5dcd1;
+  --pine-300: #93a89a;
+  --pine-400: #5d7466;
+  --pine-500: #364a3b;
+  --pine-600: #283a2d;
+  --pine-700: #1c2a20;   /* primary dark ink button */
+  --pine-800: #1c2a20;
+  --pine-900: #152118;
+  --pine-950: #0f1912;
+
+  /* Status — Schoolhouse dot + plain words. */
+  --ok: #2f8a55;
+  --ok-bg: #e3f1e6;
+  --danger: #c2452d;
+  --danger-bg: #f8e3dd;
+  --warn: #b8860b;
+  --warn-bg: #faf0d2;
+
+  /* Semantic */
+  --bg: #f7f9f2;                    /* calm sage-tinted canvas */
+  --ambient-panel: var(--paper-50); /* floating shell / inner panel */
+  --surface: #ffffff;               /* cards + pills + mini-cards */
+  --border: var(--paper-300);
+  --text: var(--ink-900);
+  --text-muted: var(--ink-600);
+  --primary: var(--ink-950);        /* --ink primary action, --bg text */
+  --primary-hover: var(--ink-800);
+  --on-primary: var(--bg);
+  --ring: var(--accent-2);          /* 2px --accent2 focus ring */
+  --brand-deep: #1c2a20;
+  --brand-deep-contrast: #fafbf8;
+  --deep-line: #364a3b;
+
+  /* Shape + depth — Schoolhouse UI: boxes inside boxes, 1px borders, no shadows. */
+  --radius: 20px;        /* cards */
+  --radius-sm: 14px;     /* inner panels, buttons, table wrapper */
+  --radius-lg: 28px;     /* floating shell */
+  --radius-pill: 999px;  /* nav, pills, sidebar, chips */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-glow: 0 0 0 2px var(--accent-2);
+
+  /* Fluid type. Display is now geometric sans (Poppins) at the
+     reference's calmer scale — 28px max page title. */
+  --text-xs: clamp(.75rem, .72rem + .15vw, .8125rem);
+  --text-sm: clamp(.875rem, .85rem + .18vw, .9375rem);
+  --text-md: clamp(1rem, .96rem + .25vw, 1.125rem);
+  --text-lg: clamp(1.25rem, 1.12rem + .7vw, 1.55rem);
+  --text-xl: clamp(1.75rem, 1.45rem + 1.5vw, 2.5rem);
+  --text-num: clamp(1.3125rem, 1rem + 1.15vw, 1.625rem);   /* KPI numerals — cap 26px so "Ksh 1,234,567.89" keeps one line even 4-across */
+  --text-display: clamp(1.5rem, 1.3rem + .8vw, 1.75rem); /* page title — 28px max */
+  --text-hero: clamp(2.5rem, 1.6rem + 4.5vw, 4rem);      /* landing hero */
+
+  /* Spacing scale */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s3h: 14px; --s4: 16px;
+  --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px; --s9: 96px;
+
+  /* Touch target */
+  --tap: 48px;
+  color-scheme: light;
+}
+
+.dark {
+  /* Dark = the same room at night: deep pine surfaces, mint text,
+     lime brightens to keep its energy. */
+  --bg: #0a1512;
+  --surface: #10241e;
+  --border: #1e3a32;
+  --text: #e9f5ee;
+  --text-muted: #9db5ab;
+  --primary: var(--lime-400);
+  --primary-hover: var(--lime-300);
+  --on-primary: #0b211b;
+  --ring: var(--pine-400);
+  --brand-deep: #0d1f1a;
+  --brand-deep-contrast: #e9f5ee;
+  --deep-line: #1e3a32;
+  --accent: var(--lime-400);
+  --accent-hover: var(--lime-300);
+  --on-accent: #0b211b;
+  --accent-soft: #1c2f18;
+  --ok: #4ad295;
+  --ok-bg: #0e2b1f;
+  --danger: #f28b82;
+  --danger-bg: #2e1414;
+  --warn: #f4b860;
+  --warn-bg: #2b2210;
+  --paper-50: #0e1e19;
+  --paper-100: #142922;
+  --paper-200: #1a332b;
+  --paper-300: #224037;
+  --paper-400: #2e5045;
+  --ink-950: #f2fbf5;
+  --ink-900: #e9f5ee;
+  --ink-800: #d5e6dd;
+  --ink-700: #c2d8cd;
+  --ink-600: #9db5ab;
+  --ink-500: #8aa398;
+  --ink-400: #6d887d;
+  --ink-300: #526b60;
+  --ink-200: #3d534a;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / .45), 0 8px 24px rgb(0 0 0 / .38);
+  --shadow-2: 0 2px 6px rgb(0 0 0 / .55), 0 24px 60px rgb(0 0 0 / .48);
+  --shadow-glow: 0 0 0 1px var(--lime-400), 0 8px 28px rgb(0 0 0 / .52);
+  color-scheme: dark;
+}

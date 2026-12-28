@@ -1,0 +1,39 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/ui.php';
+
+[$user, $scope] = require_module('visits');
+$pdo = db();
+$uid = (int) $user['id'];
+$id = (int) ($_GET['id'] ?? 0);
+
+$sql = 'SELECT v.*, u.name AS rep_name FROM visits v JOIN users u ON u.id = v.user_id WHERE v.id = ?';
+$params = [$id];
+if ($scope !== 'all') {
+    $sql .= ' AND v.user_id = ?';
+    $params[] = $uid;
+}
+$stmt = $pdo->prepare($sql . ' LIMIT 1');
+$stmt->execute($params);
+$visit = $stmt->fetch();
+if (!$visit) {
+    http_response_code(404);
+    exit('Visit not found.');
+}
+
+$tone = $visit['geofence_status'] === 'verified' ? 'ok' : ($visit['geofence_status'] === 'unverified' ? 'warn' : 'neutral');
+
+ui_shell_start(['title' => 'Visit Details', 'active' => 'visits', 'user' => $user]);
+ui_page_header($visit['business_name'], 'Visited by ' . $visit['rep_name'], 'BridgApp CRM / Visits / Detail', ui_button_link('Back', '/visits/index.php', 'secondary', 'sm'));
+ui_card_open('rise');
+?>
+<dl style="display:grid;gap:12px;margin:0;font-size:14px;">
+  <div><dt class="ba-microlabel">GPS Status</dt><dd style="margin:4px 0 0;"><?= ui_status_pill($tone, ucfirst(str_replace('_', ' ', $visit['geofence_status']))) ?><?= $visit['distance_metres'] !== null ? ' · ' . (int) $visit['distance_metres'] . 'm from lead pin' : '' ?></dd></div>
+  <div><dt class="ba-microlabel">Check-in Time</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= e($visit['check_in_time']) ?></dd></div>
+  <div><dt class="ba-microlabel">Duration</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= $visit['duration_minutes'] !== null ? (int) $visit['duration_minutes'] . ' minutes' : 'Not recorded' ?></dd></div>
+  <div><dt class="ba-microlabel">Coordinates / Accuracy</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= ($visit['latitude'] !== null && $visit['longitude'] !== null) ? e($visit['latitude'] . ', ' . $visit['longitude']) . ($visit['gps_accuracy_m'] !== null ? ' (±' . (int) $visit['gps_accuracy_m'] . 'm)' : '') : 'No GPS proof' ?></dd></div>
+  <div><dt class="ba-microlabel">Notes</dt><dd style="margin:4px 0 0;color:var(--text-muted);"><?= nl2br(e($visit['notes'] ?? '—')) ?></dd></div>
+</dl>
+<?php ui_card_close(); ui_shell_end(); ?>
