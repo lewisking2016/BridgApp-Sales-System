@@ -62,19 +62,26 @@ if ($error !== ''): ?><div role="alert" style="margin-bottom:12px;padding:10px;b
       <input id="product" name="product" class="ba-input" style="width:100%;" value="DukaPOS" required>
     </div>
     <div>
-      <label class="ba-label" for="plan">Plan</label>
+      <label class="ba-label" for="plan">DukaPOS Plan</label>
       <select id="plan" name="plan" class="ba-select" style="width:100%;">
-        <option value="basic">Basic</option>
-        <option value="pro">Pro</option>
-        <option value="ultimate">Ultimate</option>
-        <option value="custom">Custom</option>
+        <option value="basic" data-fee="500">Basic — KES 500/mo</option>
+        <option value="pro" data-fee="2000" selected>Pro — KES 2,000/mo (Most popular)</option>
+        <option value="ultimate" data-fee="7000">Ultimate — KES 7,000/mo</option>
+        <option value="custom" data-fee="0">Free / Custom</option>
       </select>
     </div>
   </div>
   <div>
     <label class="ba-label" for="monthly_fee_kes">Monthly fee (KES)</label>
-    <input id="monthly_fee_kes" name="monthly_fee_kes" type="number" min="0" step="100" class="ba-input" style="width:100%;" required value="<?= $lead['estimated_value_cents'] !== null ? e((string) ($lead['estimated_value_cents'] / 100)) : '' ?>">
+    <input id="monthly_fee_kes" name="monthly_fee_kes" type="number" min="0" step="100" class="ba-input" style="width:100%;" required value="<?= $lead['estimated_value_cents'] !== null ? e((string) ($lead['estimated_value_cents'] / 100)) : '2000' ?>">
   </div>
+  <script>
+    document.getElementById('plan')?.addEventListener('change', function () {
+      const fee = this.options[this.selectedIndex]?.dataset?.fee;
+      const input = document.getElementById('monthly_fee_kes');
+      if (input && fee !== undefined) input.value = fee;
+    });
+  </script>
   <div class="ba-grid-2">
     <div>
       <label class="ba-label" for="start_date">Start date</label>

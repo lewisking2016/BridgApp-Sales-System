@@ -17,11 +17,10 @@ $adminPass  = (string) ($argv[2] ?? 'Admin@1234!');
 
 $pdo = db();
 
-// 1. Seed starter Nairobi territories (editable + Google Maps ready in Settings)
+// 1. Seed BridgApp's two real territories (editable + Google Maps ready in Settings)
 $territories = [
-    ['CBD & Kamukunji', 15, 'Moi Ave, Luthuli, River Road, Kamukunji', -1.2863890, 36.8172230, 2200],
-    ['Westlands',       12, 'Sarit, Mpaka Rd, Kangemi',                 -1.2675970, 36.8119700, 2500],
-    ['Eastlands',       15, 'Umoja, Donholm, Buruburu, Pipeline',       -1.2921000, 36.8900000, 3500],
+    ['Nairobi Core',    15, 'CBD, Westlands, Parklands, Highridge',       -1.2812000, 36.8165000, 3000],
+    ['Kiambu Corridor', 10, 'Thika, Ruiru, Ruaka, Kiambu Town',           -1.1714000, 36.8356000, 6000],
 ];
 $tStmt = $pdo->prepare(
     'INSERT INTO territories (name, daily_visit_target, areas, center_lat, center_lng, radius_metres)
