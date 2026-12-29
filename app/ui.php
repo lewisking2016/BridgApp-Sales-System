@@ -93,7 +93,11 @@ function ui_shell_start(array $opts): void
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1d70b8">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BridgApp CRM">
   <title><?= e($title) ?> · BridgApp CRM</title>
   <link rel="icon" type="image/svg+xml" href="<?= e($assetBase) ?>/img/favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -286,7 +290,7 @@ function ui_shell_end(string $assetBase = '/assets'): void
   </div>
 </section>
 
-<!-- Floating Dark Pill Bottom Dock (4 quick tabs + More menu button) -->
+<!-- Floating Dark Pill Bottom Dock (4 quick tabs + More menu button, labeled for clarity on phones) -->
 <nav class="ba-mobile-dock" aria-label="Mobile navigation">
   <ul class="ba-mobile-dock-list">
     <?php foreach ($quickTabs as $tab):
@@ -294,7 +298,8 @@ function ui_shell_end(string $assetBase = '/assets'): void
     ?>
       <li>
         <a href="<?= e($tab['href']) ?>" class="ba-dock-btn<?= $isAct ? ' is-active' : '' ?>" aria-label="<?= e($tab['label']) ?>" title="<?= e($tab['label']) ?>"<?= $isAct ? ' aria-current="page"' : '' ?>>
-          <?= ui_icon($tab['icon'], 20) ?>
+          <?= ui_icon($tab['icon'], 19) ?>
+          <span><?= e($tab['label']) ?></span>
         </a>
       </li>
     <?php endforeach; ?>
@@ -309,7 +314,8 @@ function ui_shell_end(string $assetBase = '/assets'): void
         data-sheet-toggle=""
         <?= $moreCurrent ? 'data-more-current="1"' : '' ?>
       >
-        <?= ui_icon('ellipsis', 20) ?>
+        <?= ui_icon('ellipsis', 19) ?>
+        <span>Menu</span>
       </button>
     </li>
   </ul>

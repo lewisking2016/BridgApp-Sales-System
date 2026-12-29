@@ -455,18 +455,25 @@ a:hover { color: var(--primary-hover); }
 
 .ba-dock-btn {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 2px;
   width: 100%;
-  height: 48px;
+  min-height: 52px;
+  padding: 4px 2px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 16px;
   background: transparent;
   color: rgb(255 255 255 / .78);
   cursor: pointer;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
-.ba-dock-btn svg { width: 20px; height: 20px; }
+.ba-dock-btn svg { width: 19px; height: 19px; flex-shrink: 0; }
 .ba-dock-btn:hover { background: rgb(255 255 255 / .1); color: #ffffff; }
 .ba-dock-btn.is-active { background: rgb(255 255 255 / .16); color: var(--accent); }
 .ba-dock-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -1110,5 +1117,160 @@ main[data-view="list"] .ba-table td { padding: 8px 12px; font-size: 13px; }
 .ba-shortcut--accent .ba-shortcut-icon {
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* ==========================================================================
+   Mobile-First Phone Ergonomics (360px – 991px)
+   Most BridgApp field reps use personal smartphones on slow connections.
+   ========================================================================== */
+@media (max-width: 991px) {
+  .ba-view-toggle { display: none; }
+  .ba-main {
+    padding: 14px 12px calc(98px + env(safe-area-inset-bottom));
+  }
+  .ba-topbar {
+    padding: 10px 14px;
+  }
+  .ba-mobile-dock {
+    left: 10px;
+    right: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 5px;
+    border-radius: 22px;
+  }
+}
+
+@media (max-width: 639px) {
+  .ba-page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .ba-page-title {
+    font-size: 1.4rem;
+  }
+  .ba-page-sub {
+    font-size: 13px;
+  }
+  .ba-page-actions {
+    display: flex;
+    width: 100%;
+    gap: 8px;
+  }
+  .ba-page-actions > .ba-btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+
+  .ba-duty-banner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .ba-duty-banner > .ba-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .ba-shortcuts {
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+  .ba-shortcut {
+    min-height: 48px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    gap: 8px;
+  }
+
+  .ba-card {
+    padding: 14px;
+    border-radius: 16px;
+  }
+  .ba-card-head {
+    margin-bottom: 10px;
+  }
+  .ba-card-title {
+    font-size: 15.5px;
+  }
+
+  .ba-kpi-grid {
+    gap: 9px;
+  }
+  .ba-kpi {
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .ba-kpi-label {
+    font-size: 11.5px;
+  }
+  .ba-kpi-value {
+    font-size: clamp(1.1rem, 4.9vw, 1.45rem);
+  }
+  .ba-kpi-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .ba-kpi-icon svg {
+    width: 15px;
+    height: 15px;
+  }
+  .ba-kpi-note {
+    font-size: 11.5px;
+    margin-top: 6px;
+  }
+  .ba-delta {
+    font-size: 10.5px;
+    padding: 3px 7px;
+    margin-top: 8px;
+  }
+
+  .ba-funnel-label {
+    width: 86px;
+    font-size: 12px;
+  }
+  .ba-standings-label {
+    width: 96px;
+    font-size: 12.5px;
+  }
+
+  /* Smooth touch-scrolling tables without blowing viewport width */
+  .ba-table-wrap {
+    -webkit-overflow-scrolling: touch;
+    margin: 0 -2px;
+  }
+  .ba-table th,
+  .ba-table td {
+    padding: 9px 10px;
+    font-size: 12.5px;
+  }
+
+  /* Prevent iOS Safari zoom-on-focus by enforcing >=16px inputs on phones */
+  .form-control,
+  .form-select,
+  .ba-input,
+  .ba-select,
+  textarea.ba-input {
+    font-size: 16px;
+    min-height: 46px;
+  }
+  .ba-btn--md,
+  .ba-btn--lg {
+    min-height: 48px;
+  }
+
+  /* Full-width submit actions inside forms on phones */
+  form .ba-btn[type="submit"] {
+    min-height: 48px;
+  }
+  .ba-picker-filters {
+    grid-template-columns: 1fr;
+  }
 }
 
