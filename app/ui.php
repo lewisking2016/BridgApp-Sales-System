@@ -298,8 +298,7 @@ function ui_shell_end(string $assetBase = '/assets'): void
     ?>
       <li>
         <a href="<?= e($tab['href']) ?>" class="ba-dock-btn<?= $isAct ? ' is-active' : '' ?>" aria-label="<?= e($tab['label']) ?>" title="<?= e($tab['label']) ?>"<?= $isAct ? ' aria-current="page"' : '' ?>>
-          <?= ui_icon($tab['icon'], 19) ?>
-          <span><?= e($tab['label']) ?></span>
+          <?= ui_icon($tab['icon'], 20) ?>
         </a>
       </li>
     <?php endforeach; ?>
@@ -314,8 +313,7 @@ function ui_shell_end(string $assetBase = '/assets'): void
         data-sheet-toggle=""
         <?= $moreCurrent ? 'data-more-current="1"' : '' ?>
       >
-        <?= ui_icon('ellipsis', 19) ?>
-        <span>Menu</span>
+        <?= ui_icon('ellipsis', 20) ?>
       </button>
     </li>
   </ul>
