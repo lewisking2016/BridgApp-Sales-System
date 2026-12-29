@@ -45,6 +45,9 @@ CREATE TABLE leads (
   lost_reason ENUM('price','competitor','no_need','unreachable','timing','other') NULL,
   estimated_value_cents INT UNSIGNED NULL,
   source ENUM('field','referral','inbound','campaign') NOT NULL DEFAULT 'field',
+  dukapos_activated TINYINT(1) NOT NULL DEFAULT 0,
+  flyer_left TINYINT(1) NOT NULL DEFAULT 0,
+  etims_interest TINYINT(1) NOT NULL DEFAULT 0,
   assigned_to INT UNSIGNED NOT NULL,
   created_by INT UNSIGNED NOT NULL,
   next_follow_up DATE NULL,
@@ -127,6 +130,10 @@ CREATE TABLE accounts (
   start_date DATE NOT NULL,
   renewal_date DATE NULL,
   status ENUM('active','past_due','churned') NOT NULL DEFAULT 'active',
+  mpesa_connected TINYINT(1) NOT NULL DEFAULT 0,
+  products_listed INT UNSIGNED NOT NULL DEFAULT 0,
+  etims_enabled TINYINT(1) NOT NULL DEFAULT 0,
+  branches_count INT UNSIGNED NOT NULL DEFAULT 1,
   assigned_to INT UNSIGNED NOT NULL,
   notes TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -405,5 +412,9 @@ INSERT INTO settings (`key`, `value`) VALUES
   ('manager_summary_time', '07:30'),
   ('followup_reminder_time', '07:30'),
   ('clockin_reminder_time', '09:15'),
-  ('weekly_report_time', '17:00')
+  ('weekly_report_time', '17:00'),
+  ('target_2027_active_users', '1500'),
+  ('target_2027_mrr_kes', '500000'),
+  ('target_2027_mrr_stretch_kes', '1000000'),
+  ('dukapos_demo_url', 'https://dukapos.africa')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);

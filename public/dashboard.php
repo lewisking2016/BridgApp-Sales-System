@@ -177,6 +177,40 @@ if ($isTeamView):
       </nav>
     <?php endif; ?>
 
+    <!-- 2027 North Star Goal Card -->
+    <?php
+    $goalUsers = max(1, (int) get_setting('target_2027_active_users', '1500'));
+    $goalMrrKes = max(1, (int) get_setting('target_2027_mrr_kes', '500000'));
+    $userGoalPct = (int) min(100, round(($activeAccounts / $goalUsers) * 100));
+    $mrrGoalPct = (int) min(100, round((($mrrCents / 100) / $goalMrrKes) * 100));
+    $demoUrl = get_setting('dukapos_demo_url', 'https://dukapos.africa');
+    ?>
+    <section class="ba-card rise rise-1" style="margin-bottom:16px;">
+      <header class="ba-card-head">
+        <div>
+          <h2 class="ba-card-title">2027 DukaPOS Target Progress</h2>
+          <p class="ba-card-sub">North star: <?= number_format($goalUsers) ?> active users · Base MRR goal KES <?= number_format($goalMrrKes) ?>/mo</p>
+        </div>
+        <a href="<?= e($demoUrl) ?>" target="_blank" rel="noopener noreferrer" class="ba-btn ba-btn--secondary ba-btn--sm">Open DukaPOS ↗</a>
+      </header>
+      <div class="ba-grid-2">
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:6px;">
+            <span>Active DukaPOS Users</span>
+            <span class="ba-tabular"><?= number_format($activeAccounts) ?> / <?= number_format($goalUsers) ?> (<?= $userGoalPct ?>%)</span>
+          </div>
+          <div class="ba-meter-track"><div class="ba-meter-fill" style="width:<?= max(2, $userGoalPct) ?>%;"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:6px;">
+            <span>Monthly Recurring Revenue</span>
+            <span class="ba-tabular"><?= e(format_kes_cents($mrrCents)) ?> / KES <?= number_format($goalMrrKes) ?> (<?= $mrrGoalPct ?>%)</span>
+          </div>
+          <div class="ba-meter-track"><div class="ba-meter-fill" style="width:<?= max(2, $mrrGoalPct) ?>%;"></div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- Row 1: KPI Cards -->
     <div class="ba-kpi-grid rise rise-1" style="margin-bottom:16px;">
       <?= ui_kpi_card([
@@ -454,6 +488,19 @@ if ($isTeamView):
         <?php endif; ?>
       <?php ui_card_close(); ?>
     </div>
+
+    <details class="ba-card rise rise-4" style="margin-top:16px;">
+      <summary style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;color:var(--ink-950);">
+        <span>DukaPOS Field Pitch &amp; Objection Handlers</span>
+        <a href="https://dukapos.africa" target="_blank" rel="noopener noreferrer" class="ba-btn ba-btn--secondary ba-btn--sm" onclick="event.stopPropagation();">Demo Site ↗</a>
+      </summary>
+      <div class="ba-grid-2" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);font-size:13.5px;">
+        <div><strong>"Why not use a desktop system?"</strong><p style="margin:4px 0 0;color:var(--text-muted);">Cloud-based is low-cost, secure, and mobile. Access from anywhere — a shop in Nakuru gets the same system as Nairobi.</p></div>
+        <div><strong>"Is my data safe?"</strong><p style="margin:4px 0 0;color:var(--text-muted);">Centralized database, multi-layer privileges, and regular automated backups.</p></div>
+        <div><strong>"Do I need new hardware?"</strong><p style="margin:4px 0 0;color:var(--text-muted);">No. Runs in Chrome on any phone or PC. Hardware only for barcode scanners or printers if needed.</p></div>
+        <div><strong>Pricing quick check</strong><p style="margin:4px 0 0;color:var(--text-muted);">Free tier · Basic KES 500/mo · <strong>Pro KES 2,000/mo</strong> · Ultimate KES 7,000/mo (eTIMS-ready).</p></div>
+      </div>
+    </details>
 <?php endif;
 
 ui_shell_end();

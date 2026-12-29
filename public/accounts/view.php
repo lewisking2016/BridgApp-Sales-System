@@ -24,6 +24,11 @@ ui_card_open('rise');
   <div><dt class="ba-microlabel">Monthly Fee</dt><dd class="ba-tabular" style="margin:4px 0 0;font-weight:700;"><?= e(format_kes_cents((int) $acc['monthly_fee_cents'])) ?></dd></div>
   <div><dt class="ba-microlabel">Owner</dt><dd style="margin:4px 0 0;"><?= e($acc['owner_name']) ?></dd></div>
   <div><dt class="ba-microlabel">Start / Renewal</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= e($acc['start_date']) ?> → <?= e($acc['renewal_date'] ?? '—') ?></dd></div>
+  <div><dt class="ba-microlabel">DukaPOS Onboarding</dt><dd style="margin:4px 0 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+    <?= ui_status_pill(!empty($acc['mpesa_connected']) ? 'ok' : 'warn', !empty($acc['mpesa_connected']) ? 'M-Pesa connected' : 'M-Pesa pending') ?>
+    <?= ui_status_pill(!empty($acc['etims_enabled']) ? 'ok' : 'neutral', !empty($acc['etims_enabled']) ? 'eTIMS enabled' : 'eTIMS not set') ?>
+    <span style="font-size:13px;color:var(--text-muted);" class="ba-tabular"><?= (int) ($acc['products_listed'] ?? 0) ?> products · <?= max(1, (int) ($acc['branches_count'] ?? 1)) ?> branch(es)</span>
+  </dd></div>
   <div><dt class="ba-microlabel">Notes</dt><dd style="margin:4px 0 0;color:var(--text-muted);"><?= nl2br(e($acc['notes'] ?? '—')) ?></dd></div>
 </dl>
 <?php ui_card_close(); ui_shell_end(); ?>

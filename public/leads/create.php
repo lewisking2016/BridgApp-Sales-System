@@ -28,18 +28,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $estCents = $estKes !== '' ? (int) round(((float) $estKes) * 100) : null;
         $followUp = trim((string) ($_POST['next_follow_up'] ?? '')) ?: null;
         $notes = trim((string) ($_POST['notes'] ?? '')) ?: null;
+        $flyerLeft = !empty($_POST['flyer_left']) ? 1 : 0;
+        $etimsInterest = !empty($_POST['etims_interest']) ? 1 : 0;
+        $activated = !empty($_POST['dukapos_activated']) ? 1 : 0;
         $assignedTo = ($scope === 'all' && !empty($_POST['assigned_to'])) ? (int) $_POST['assigned_to'] : $uid;
 
         if ($biz === '' || $loc === '') {
             $error = 'Business name and location are required.';
         } else {
             $stmt = $pdo->prepare(
-                'INSERT INTO leads (business_name, contact_person, phone, category, location_text, latitude, longitude, territory_id, status, estimated_value_cents, source, assigned_to, created_by, next_follow_up, notes)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'new\', ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO leads (business_name, contact_person, phone, category, location_text, latitude, longitude, territory_id, status, estimated_value_cents, source, dukapos_activated, flyer_left, etims_interest, assigned_to, created_by, next_follow_up, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'new\', ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $stmt->execute([
                 $biz, $contact ?: null, $phone ?: null, $category, $loc, $lat, $lng,
-                $tid, $estCents, $source, $assignedTo, $uid, $followUp, $notes,
+                $tid, $estCents, $source, $activated, $flyerLeft, $etimsInterest, $assignedTo, $uid, $followUp, $notes,
             ]);
             $newId = (int) $pdo->lastInsertId();
             audit_log($uid, 'lead.create', 'leads', $newId, null, ['business_name' => $biz, 'assigned_to' => $assignedTo]);
@@ -138,6 +141,11 @@ if ($error !== ''): ?>
       </select>
     </div>
     <?php endif; ?>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:14px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--paper-50);">
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:13.5px;cursor:pointer;"><input type="checkbox" name="flyer_left" value="1"> <span>Flyer left</span></label>
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:13.5px;cursor:pointer;"><input type="checkbox" name="etims_interest" value="1"> <span>Interested in eTIMS</span></label>
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:13.5px;cursor:pointer;"><input type="checkbox" name="dukapos_activated" value="1"> <span>DukaPOS activated (3+ products &amp; M-Pesa)</span></label>
   </div>
   <div>
     <label class="ba-label" for="notes">Notes</label>

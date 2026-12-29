@@ -74,6 +74,11 @@ ui_page_header(
       <div><dt class="ba-microlabel">Source</dt><dd style="margin:3px 0 0;"><?= e(ucfirst($lead['source'])) ?></dd></div>
       <div><dt class="ba-microlabel">Next Follow-up</dt><dd class="ba-tabular" style="margin:3px 0 0;"><?= e($lead['next_follow_up'] ?? '—') ?></dd></div>
       <div><dt class="ba-microlabel">GPS Coordinates</dt><dd class="ba-tabular" style="margin:3px 0 0;"><?= ($lead['latitude'] !== null && $lead['longitude'] !== null) ? e($lead['latitude'] . ', ' . $lead['longitude']) : 'Not pinned' ?></dd></div>
+      <div><dt class="ba-microlabel">DukaPOS Checklist</dt><dd style="margin:4px 0 0;display:flex;flex-wrap:wrap;gap:10px;">
+        <?= ui_status_pill(!empty($lead['flyer_left']) ? 'ok' : 'neutral', !empty($lead['flyer_left']) ? 'Flyer left' : 'No flyer') ?>
+        <?= ui_status_pill(!empty($lead['etims_interest']) ? 'ok' : 'neutral', !empty($lead['etims_interest']) ? 'eTIMS interest' : 'No eTIMS') ?>
+        <?= ui_status_pill(!empty($lead['dukapos_activated']) ? 'ok' : 'warn', !empty($lead['dukapos_activated']) ? 'Activated' : 'Not activated') ?>
+      </dd></div>
       <?php if (!empty($lead['notes'])): ?>
         <div><dt class="ba-microlabel">Notes</dt><dd style="margin:3px 0 0;color:var(--text-muted);"><?= nl2br(e($lead['notes'])) ?></dd></div>
       <?php endif; ?>

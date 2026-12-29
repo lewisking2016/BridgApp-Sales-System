@@ -33,6 +33,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $startDate = trim((string) ($_POST['start_date'] ?? $acc['start_date']));
         $renewal = trim((string) ($_POST['renewal_date'] ?? '')) ?: null;
         $notes = trim((string) ($_POST['notes'] ?? '')) ?: null;
+        $mpesa = !empty($_POST['mpesa_connected']) ? 1 : 0;
+        $etims = !empty($_POST['etims_enabled']) ? 1 : 0;
+        $products = max(0, (int) ($_POST['products_listed'] ?? 0));
+        $branches = max(1, (int) ($_POST['branches_count'] ?? 1));
         $owner = ($scope === 'all' && !empty($_POST['assigned_to'])) ? (int) $_POST['assigned_to'] : (int) $acc['assigned_to'];
 
         if ($biz === '' || $product === '') {
@@ -41,9 +45,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare(
                 'UPDATE accounts
                  SET business_name = ?, contact_person = ?, phone = ?, product = ?, plan = ?, status = ?,
+                     mpesa_connected = ?, products_listed = ?, etims_enabled = ?, branches_count = ?,
                      monthly_fee_cents = ?, start_date = ?, renewal_date = ?, assigned_to = ?, notes = ?
                  WHERE id = ?'
-            )->execute([$biz, $contact, $phone, $product, $plan, $status, $feeCents, $startDate, $renewal, $owner, $notes, $id]);
+            )->execute([$biz, $contact, $phone, $product, $plan, $status, $mpesa, $products, $etims, $branches, $feeCents, $startDate, $renewal, $owner, $notes, $id]);
             audit_log((int) $user['id'], 'account.update', 'accounts', $id, [
                 'plan' => $acc['plan'], 'status' => $acc['status'], 'monthly_fee_cents' => $acc['monthly_fee_cents'],
             ], [
@@ -124,6 +129,20 @@ if ($error !== ''): ?><div role="alert" style="margin-bottom:12px;padding:10px;b
         </select>
       </div>
     <?php endif; ?>
+  </div>
+  <div class="ba-grid-2">
+    <div>
+      <label class="ba-label" for="products_listed">Products listed in DukaPOS</label>
+      <input id="products_listed" name="products_listed" type="number" min="0" class="ba-input" style="width:100%;" value="<?= (int) ($acc['products_listed'] ?? 0) ?>">
+    </div>
+    <div>
+      <label class="ba-label" for="branches_count">Branches</label>
+      <input id="branches_count" name="branches_count" type="number" min="1" class="ba-input" style="width:100%;" value="<?= max(1, (int) ($acc['branches_count'] ?? 1)) ?>">
+    </div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:14px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--paper-50);">
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:13.5px;cursor:pointer;"><input type="checkbox" name="mpesa_connected" value="1"<?= !empty($acc['mpesa_connected']) ? ' checked' : '' ?>> <span>M-Pesa connected</span></label>
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:13.5px;cursor:pointer;"><input type="checkbox" name="etims_enabled" value="1"<?= !empty($acc['etims_enabled']) ? ' checked' : '' ?>> <span>eTIMS enabled</span></label>
   </div>
   <div>
     <label class="ba-label" for="notes">Notes</label>
