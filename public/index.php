@@ -75,11 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
         <button type="submit" class="ba-btn ba-btn--primary ba-btn--md" style="width:100%;margin-top:4px;">Sign in</button>
       </form>
-
-      <div style="margin-top:20px;padding-top:14px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
-        <span class="ba-microlabel">UI preview</span>
-        <a href="/ui-kit.php" style="font-size:13px;font-weight:500;">Open Active UI Kit →</a>
-      </div>
     </section>
   </main>
 </div>
