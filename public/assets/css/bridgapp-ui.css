@@ -167,6 +167,19 @@
 /* Base reset & typography */
 *, *::before, *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a, button, summary, [role="button"], input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.ba-dock-btn:active,
+.ba-btn:active,
+.ba-shortcut:active,
+.ba-sheet-tile:active {
+  transform: scale(0.97);
 }
 
 html, body {
