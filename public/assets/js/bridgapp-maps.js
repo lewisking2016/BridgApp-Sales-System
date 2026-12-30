@@ -101,7 +101,8 @@
       if (submitBtn) submitBtn.disabled = false;
 
       if (statusEl) {
-        statusEl.textContent = `GPS locked: ${lat.toFixed(5)}, ${lng.toFixed(5)}${acc !== null ? ` (±${Math.round(acc)}m)` : ""}`;
+        const lowAcc = acc !== null && acc > 500;
+        statusEl.textContent = `GPS locked: ${lat.toFixed(5)}, ${lng.toFixed(5)}${acc !== null ? ` (±${Math.round(acc)}m)` : ""}${lowAcc ? " — Low accuracy (typical on laptops without GPS; use your phone for field pins)." : ""}`;
       }
       if (mapId) {
         showPins(mapId, [{ lat, lng, label, kind: opts.kind || "lead" }], false);
