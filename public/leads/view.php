@@ -57,6 +57,7 @@ if ($cleanPhone !== '') {
     $actions .= ui_button_link('Call', 'tel:' . $cleanPhone, 'secondary', 'md', 'call');
     $actions .= ui_button_link('WhatsApp', 'https://wa.me/' . $waPhone, 'secondary', 'md', 'mail');
 }
+$actions .= ui_button_link('Quote', '/leads/quote.php?id=' . $id, 'secondary', 'md');
 $actions .= ui_button_link('Edit', '/leads/edit.php?id=' . $id, 'secondary', 'md');
 if ($lead['status'] === 'won') {
     $actions .= ui_button_link('Convert to Account', '/leads/convert.php?id=' . $id, 'vivid', 'md', 'accounts');

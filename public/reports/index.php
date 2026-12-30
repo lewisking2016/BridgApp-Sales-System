@@ -34,6 +34,7 @@ if ($scope === 'all') {
 
 ui_shell_start(['title' => 'Reports', 'active' => 'reports', 'user' => $user]);
 $acts = ui_button_link('Forecast', '/reports/forecast.php', 'primary', 'md', 'chart')
+      . ui_button_link('Stalled', '/reports/stalled.php', 'secondary', 'md')
       . ui_button_link('Weekly', '/reports/team_weekly.php', 'secondary', 'md');
 if (user_can($user, 'integrity')) $acts .= ui_button_link('Integrity', '/reports/integrity.php', 'secondary', 'md', 'shield');
 ui_page_header('Reports', 'Management answers computed directly from live records.', 'BridgApp CRM / Reports', $acts);

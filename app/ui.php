@@ -150,6 +150,9 @@ function ui_shell_start(array $opts): void
         <div class="ba-topbar-mobile-brand">
           <img src="<?= e($assetBase) ?>/img/bridgapp-logo.png" alt="BridgApp">
         </div>
+        <form method="get" action="/search.php" style="flex:1;max-width:340px;margin:0 8px;">
+          <input type="search" name="q" class="ba-input" style="width:100%;min-height:36px;padding:4px 12px;font-size:13px;" placeholder="Search leads, accounts, phone…" aria-label="Global search" minlength="2">
+        </form>
         <div style="display:flex;align-items:center;gap:8px;margin-left:auto;">
           <?= ui_view_toggle() ?>
           <button type="button" class="ba-btn ba-btn--ghost ba-btn--sm" data-theme-toggle aria-label="Toggle dark mode">
