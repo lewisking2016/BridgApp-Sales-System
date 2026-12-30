@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/maps.php';
 require_once __DIR__ . '/../../app/ui.php';
 
 [$user, $scope] = require_module('leads');
@@ -43,6 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($biz === '' || $loc === '') {
             $error = 'Business name and location are required.';
+        } elseif ($lat === null || $lng === null) {
+            $error = 'GPS location is mandatory when recording a lead. Tap "Fetch Location" so the exact shop position is pinned on the map.';
         } elseif ($dupRow) {
             $error = 'Possible duplicate: "' . $dupRow['business_name'] . '" (' . ($dupRow['phone'] ?: 'no phone') . ', stage: ' . $dupRow['status'] . ') already exists. Tick "Create anyway" below if this is a separate branch.';
         } else {
@@ -65,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ui_shell_start(['title' => 'New Lead', 'active' => 'leads', 'user' => $user]);
 ui_page_header('New Lead', 'Record a new shop or business opportunity.', 'BridgApp CRM / Leads / New', ui_button_link('Back', '/leads/index.php', 'secondary', 'sm'));
 
+ui_map_assets();
 ui_card_open('rise');
 if ($error !== ''): ?>
   <div role="alert" style="margin-bottom:14px;padding:10px 12px;border-radius:12px;background:var(--danger-bg);color:var(--danger);font-size:13px;"><?= e($error) ?></div>
@@ -110,18 +114,26 @@ if ($error !== ''): ?>
       </select>
     </div>
   </div>
-  <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;">
-    <div>
-      <label class="ba-label" for="latitude">Latitude</label>
-      <input id="latitude" name="latitude" type="number" step="0.0000001" class="ba-input" style="width:100%;">
+  <div style="display:grid;gap:8px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--paper-50);">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <span class="ba-label" style="margin:0;">Shop GPS Pin (mandatory) *</span>
+      <button type="button" class="ba-btn ba-btn--secondary ba-btn--sm" id="btn-fetch-lead-gps">Fetch Location</button>
     </div>
-    <div>
-      <label class="ba-label" for="longitude">Longitude</label>
-      <input id="longitude" name="longitude" type="number" step="0.0000001" class="ba-input" style="width:100%;">
-    </div>
-    <button type="button" class="ba-btn ba-btn--secondary ba-btn--md" onclick="BridgAppGPS({latEl:'#latitude',lngEl:'#longitude',statusEl:'#gps-status'})">Use GPS</button>
+    <input type="hidden" id="latitude" name="latitude" required>
+    <input type="hidden" id="longitude" name="longitude" required>
+    <p id="gps-status" style="margin:0;font-size:12.5px;color:var(--text-muted);">Waiting for GPS signal — <?= e(ui_map_provider_note()) ?></p>
+    <?= ui_map_canvas('map-lead-create', 220) ?>
   </div>
-  <p id="gps-status" style="margin:-6px 0 0;font-size:12px;color:var(--text-muted);"></p>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const picker = BridgAppMap.capturePicker({
+        mapId: 'map-lead-create', latEl: '#latitude', lngEl: '#longitude',
+        addrEl: '#location_text', statusEl: '#gps-status',
+        submitBtn: '#btn-save-lead', label: 'New Lead Pin', kind: 'lead',
+      });
+      document.getElementById('btn-fetch-lead-gps')?.addEventListener('click', picker.fetchNow);
+    });
+  </script>
   <div class="ba-grid-2">
     <div>
       <label class="ba-label" for="source">Source</label>
@@ -166,7 +178,7 @@ if ($error !== ''): ?>
     <span>Create anyway if a similar business name or phone already exists</span>
   </label>
   <div style="display:flex;gap:8px;">
-    <?= ui_button('Save Lead', 'primary', 'md', 'submit', 'check') ?>
+    <?= ui_button('Save Lead', 'primary', 'md', 'submit', 'check', 'id="btn-save-lead" disabled') ?>
     <?= ui_button_link('Cancel', '/leads/index.php', 'ghost', 'md') ?>
   </div>
 </form>

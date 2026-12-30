@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/maps.php';
 require_once __DIR__ . '/../../app/ui.php';
 
 [$user, $scope] = require_module('leads');
@@ -122,6 +123,24 @@ ui_page_header(
       <div><dt class="ba-microlabel">Source</dt><dd style="margin:3px 0 0;"><?= e(ucfirst($lead['source'])) ?></dd></div>
       <div><dt class="ba-microlabel">Next Follow-up</dt><dd class="ba-tabular" style="margin:3px 0 0;"><?= e($lead['next_follow_up'] ?? '—') ?></dd></div>
       <div><dt class="ba-microlabel">GPS Coordinates</dt><dd class="ba-tabular" style="margin:3px 0 0;"><?= ($lead['latitude'] !== null && $lead['longitude'] !== null) ? e($lead['latitude'] . ', ' . $lead['longitude']) : 'Not pinned' ?></dd></div>
+      <?php if ($lead['latitude'] !== null && $lead['longitude'] !== null): ?>
+        <div>
+          <?php ui_map_assets(); ?>
+          <?= ui_map_canvas('map-lead-view', 190) ?>
+          <div style="margin-top:8px;"><?= ui_gmaps_link($lead['latitude'], $lead['longitude']) ?></div>
+          <script>
+            document.addEventListener('DOMContentLoaded', () => {
+              BridgAppMap.showPins('map-lead-view', [{
+                lat: <?= json_encode((float) $lead['latitude']) ?>,
+                lng: <?= json_encode((float) $lead['longitude']) ?>,
+                label: <?= json_encode($lead['business_name']) ?>,
+                sub: <?= json_encode($lead['location_text'] ?? '') ?>,
+                kind: 'lead'
+              }], false);
+            });
+          </script>
+        </div>
+      <?php endif; ?>
       <div><dt class="ba-microlabel">DukaPOS Checklist</dt><dd style="margin:4px 0 0;display:flex;flex-wrap:wrap;gap:10px;">
         <?= ui_status_pill(!empty($lead['flyer_left']) ? 'ok' : 'neutral', !empty($lead['flyer_left']) ? 'Flyer left' : 'No flyer') ?>
         <?= ui_status_pill(!empty($lead['etims_interest']) ? 'ok' : 'neutral', !empty($lead['etims_interest']) ? 'eTIMS interest' : 'No eTIMS') ?>

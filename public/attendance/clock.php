@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/maps.php';
 require_once __DIR__ . '/../../app/ui.php';
 
 [$user, $scope] = require_module('attendance');
@@ -32,11 +33,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Security check expired.';
     } else {
         $action = (string) ($_POST['action'] ?? '');
-        $lat = trim((string) ($_POST['latitude'] ?? '')) !== '' ? (float) $_POST['latitude'] : null;
-        $lng = trim((string) ($_POST['longitude'] ?? '')) !== '' ? (float) $_POST['longitude'] : null;
+        $latRaw = trim((string) ($_POST['latitude'] ?? ''));
+        $lngRaw = trim((string) ($_POST['longitude'] ?? ''));
+        $lat = $latRaw !== '' ? (float) $latRaw : null;
+        $lng = $lngRaw !== '' ? (float) $lngRaw : null;
         $acc = trim((string) ($_POST['gps_accuracy_m'] ?? '')) !== '' ? (int) $_POST['gps_accuracy_m'] : null;
+        $addr = trim((string) ($_POST['address'] ?? '')) ?: null;
 
-        if ($action === 'clock_in' && !$duty) {
+        if ($lat === null || $lng === null) {
+            $error = 'Live GPS location is mandatory. Enable location on your phone and tap "Fetch Location" before proceeding.';
+        } elseif ($action === 'clock_in' && !$duty) {
             $task = trim((string) ($_POST['planned_task'] ?? ''));
             $target = max(1, (int) ($_POST['target_visits'] ?? $defaultTarget));
             if ($task === '') {
@@ -49,19 +55,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $now = date('Y-m-d H:i:s');
                 $expectedEnd = date('Y-m-d H:i:s', time() + ($totalMins * 60));
                 $pdo->prepare(
-                    "INSERT INTO attendance (user_id, work_date, clock_in_time, clock_in_lat, clock_in_lng, clock_in_accuracy_m, planned_task, target_visits, expected_end_time, status)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'present')"
-                )->execute([$uid, $today, $now, $lat, $lng, $acc, $task, $target, $expectedEnd]);
-                $notice = 'Clocked in successfully.';
+                    "INSERT INTO attendance (user_id, work_date, clock_in_time, clock_in_lat, clock_in_lng, clock_in_accuracy_m, clock_in_address, planned_task, target_visits, expected_end_time, status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'present')"
+                )->execute([$uid, $today, $now, $lat, $lng, $acc, $addr, $task, $target, $expectedEnd]);
+                audit_log($uid, 'attendance.clock_in', 'attendance', (int) $pdo->lastInsertId(), null, ['lat' => $lat, 'lng' => $lng, 'address' => $addr]);
+                $notice = 'Clocked in with verified GPS location.';
             }
         } elseif ($action === 'clock_out' && $duty && empty($duty['clock_out_time'])) {
             $note = trim((string) ($_POST['clock_out_note'] ?? ''));
             if ($openTasks > 0 && $note === '') {
                 $error = "You have {$openTasks} open task(s). Add a note explaining them before clocking out.";
             } else {
-                $pdo->prepare('UPDATE attendance SET clock_out_time = NOW(), clock_out_lat = ?, clock_out_lng = ?, clock_out_note = ?, is_locked = 1 WHERE id = ?')
-                    ->execute([$lat, $lng, $note ?: null, (int) $duty['id']]);
-                $notice = 'Clocked out. Shift record locked.';
+                $pdo->prepare('UPDATE attendance SET clock_out_time = NOW(), clock_out_lat = ?, clock_out_lng = ?, clock_out_address = ?, clock_out_accuracy_m = ?, clock_out_note = ?, is_locked = 1 WHERE id = ?')
+                    ->execute([$lat, $lng, $addr, $acc, $note ?: null, (int) $duty['id']]);
+
+                // Integrity check: did the rep clock in and clock out from the exact same spot?
+                if ($duty['clock_in_lat'] !== null && $duty['clock_in_lng'] !== null) {
+                    $dist = haversine_metres((float) $duty['clock_in_lat'], (float) $duty['clock_in_lng'], $lat, $lng);
+                    if ($dist < 150 && (int) $duty['visits_logged'] === 0) {
+                        $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'attendance', ?, 'same_spot_shift', 'amber', ?)")
+                            ->execute([$uid, (int) $duty['id'], "Clocked in & out within {$dist}m of the same spot with 0 field visits logged."]);
+                    }
+                }
+                audit_log($uid, 'attendance.clock_out', 'attendance', (int) $duty['id'], null, ['lat' => $lat, 'lng' => $lng, 'address' => $addr]);
+                $notice = 'Clocked out with GPS proof. Shift record locked.';
             }
         }
         $stmt->execute([$uid, $today]);
@@ -70,53 +87,130 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 ui_shell_start(['title' => 'Clock In / Out', 'active' => 'attendance', 'user' => $user]);
-$headerActs = $scope === 'all' ? ui_button_link('Team Attendance', '/attendance/index.php', 'secondary', 'md') : '';
-ui_page_header('Duty & Attendance', date('l, j F Y') . ' · Timestamp and GPS proof.', 'BridgApp CRM / Attendance', $headerActs);
+$headerActs = ui_button_link('Shift History', '/attendance/history.php', 'secondary', 'sm');
+if ($scope === 'all') {
+    $headerActs = ui_button_link('Live Trail Map', '/attendance/map.php', 'secondary', 'sm', 'visit')
+                . ui_button_link('Team Attendance', '/attendance/index.php', 'secondary', 'sm');
+}
+ui_page_header('Duty & Attendance', date('l, j F Y') . ' · Mandatory GPS location pinned on map.', 'BridgApp CRM / Attendance', $headerActs);
 
 if ($notice !== ''): ?><div style="margin-bottom:14px;padding:10px 14px;border-radius:12px;background:var(--ok-bg);color:var(--ok);"><?= e($notice) ?></div><?php endif;
 if ($error !== ''): ?><div role="alert" style="margin-bottom:14px;padding:10px 14px;border-radius:12px;background:var(--danger-bg);color:var(--danger);"><?= e($error) ?></div><?php endif;
 
+ui_map_assets();
 ui_card_open('rise');
 if (!$duty): ?>
-  <?php ui_card_head('Start your shift', 'Enter your main planned task and daily visit target.'); ?>
-  <form method="post" style="display:grid;gap:14px;max-width:520px;">
+  <?php ui_card_head('Start your shift', ui_map_provider_note()); ?>
+  <form method="post" style="display:grid;gap:14px;max-width:680px;">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="clock_in">
-    <input type="hidden" id="latitude" name="latitude">
-    <input type="hidden" id="longitude" name="longitude">
+    <input type="hidden" id="latitude" name="latitude" required>
+    <input type="hidden" id="longitude" name="longitude" required>
     <input type="hidden" id="gps_accuracy_m" name="gps_accuracy_m">
+    <input type="hidden" id="address" name="address">
     <div>
       <label class="ba-label" for="planned_task">Planned task for today *</label>
-      <textarea id="planned_task" name="planned_task" rows="2" class="ba-input" style="width:100%;" placeholder="e.g. Follow up Luthuli dukas and close 2 demos" required></textarea>
+      <textarea id="planned_task" name="planned_task" rows="2" class="ba-input" style="width:100%;" placeholder="e.g. Visit 15 shops around Luthuli & pitch DukaPOS" required></textarea>
     </div>
     <div>
       <label class="ba-label" for="target_visits">Target visits today</label>
       <input id="target_visits" name="target_visits" type="number" min="1" class="ba-input" style="width:100%;" value="<?= $defaultTarget ?>" required>
     </div>
-    <p id="clk-gps" style="margin:0;font-size:12.5px;color:var(--text-muted);">Capturing GPS…</p>
-    <div><?= ui_button('Clock In', 'vivid', 'lg', 'submit', 'clock') ?></div>
+    <div style="display:grid;gap:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <span class="ba-label" style="margin:0;">Live GPS Location (mandatory) *</span>
+        <button type="button" class="ba-btn ba-btn--secondary ba-btn--sm" id="btn-fetch-gps">Fetch Location</button>
+      </div>
+      <p id="clk-gps" style="margin:0;font-size:12.5px;color:var(--text-muted);">Waiting for live GPS signal…</p>
+      <?= ui_map_canvas('map-clockin', 240) ?>
+    </div>
+    <div><?= ui_button('Clock In', 'vivid', 'lg', 'submit', 'clock', 'id="btn-clock-submit" disabled') ?></div>
   </form>
-  <script>document.addEventListener('DOMContentLoaded', () => BridgAppGPS({latEl:'#latitude',lngEl:'#longitude',accEl:'#gps_accuracy_m',statusEl:'#clk-gps'}));</script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const picker = BridgAppMap.capturePicker({
+        mapId: 'map-clockin', latEl: '#latitude', lngEl: '#longitude',
+        accEl: '#gps_accuracy_m', addrEl: '#address', statusEl: '#clk-gps',
+        submitBtn: '#btn-clock-submit', label: 'Clock-In Position', kind: 'clock_in',
+      });
+      document.getElementById('btn-fetch-gps')?.addEventListener('click', picker.fetchNow);
+    });
+  </script>
 <?php elseif (empty($duty['clock_out_time'])): ?>
   <?php ui_card_head('You are on duty', 'Since ' . date('H:i', strtotime($duty['clock_in_time'])) . ' · Expected finish ' . date('H:i', strtotime($duty['expected_end_time']))); ?>
-  <div class="ba-kpi-grid" style="margin-bottom:18px;">
+  <div class="ba-kpi-grid" style="margin-bottom:16px;">
     <?= ui_kpi_card(['label' => 'Visits Logged', 'value' => $duty['visits_logged'] . ' / ' . $duty['target_visits'], 'icon' => 'visit', 'mode' => 'ink']) ?>
     <?= ui_kpi_card(['label' => 'Open Tasks', 'value' => (string) $openTasks, 'icon' => 'tasks', 'tone' => $openTasks > 0 ? 'warn' : 'ok']) ?>
   </div>
-  <form method="post" style="display:grid;gap:14px;max-width:520px;">
+  <?php if ($duty['clock_in_lat'] !== null && $duty['clock_in_lng'] !== null): ?>
+    <div style="margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--border);">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+        <span class="ba-label" style="margin:0;">Where you clocked in: <?= e($duty['clock_in_address'] ?: ($duty['clock_in_lat'] . ', ' . $duty['clock_in_lng'])) ?></span>
+        <?= ui_gmaps_link($duty['clock_in_lat'], $duty['clock_in_lng']) ?>
+      </div>
+      <?= ui_map_canvas('map-clocked-in', 200) ?>
+      <script>
+        document.addEventListener('DOMContentLoaded', () => {
+          BridgAppMap.showPins('map-clocked-in', [{
+            lat: <?= json_encode((float) $duty['clock_in_lat']) ?>,
+            lng: <?= json_encode((float) $duty['clock_in_lng']) ?>,
+            label: 'Clocked In (<?= e(date('H:i', strtotime($duty['clock_in_time']))) ?>)',
+            sub: <?= json_encode($duty['clock_in_address'] ?? '') ?>,
+            kind: 'clock_in'
+          }], false);
+        });
+      </script>
+    </div>
+  <?php endif; ?>
+
+  <form method="post" style="display:grid;gap:14px;max-width:680px;">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="clock_out">
-    <input type="hidden" id="latitude" name="latitude">
-    <input type="hidden" id="longitude" name="longitude">
+    <input type="hidden" id="latitude" name="latitude" required>
+    <input type="hidden" id="longitude" name="longitude" required>
     <input type="hidden" id="gps_accuracy_m" name="gps_accuracy_m">
+    <input type="hidden" id="address" name="address">
     <div>
       <label class="ba-label" for="clock_out_note">End-of-day note <?= $openTasks > 0 ? '(required — open tasks remaining)' : '(optional)' ?></label>
       <textarea id="clock_out_note" name="clock_out_note" rows="2" class="ba-input" style="width:100%;"<?= $openTasks > 0 ? ' required' : '' ?>></textarea>
     </div>
-    <div><?= ui_button('Clock Out & Lock Shift', 'primary', 'md', 'submit', 'check') ?></div>
+    <div style="display:grid;gap:8px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <span class="ba-label" style="margin:0;">Clock-Out GPS Location (mandatory) *</span>
+        <button type="button" class="ba-btn ba-btn--secondary ba-btn--sm" id="btn-fetch-gps">Fetch Location</button>
+      </div>
+      <p id="clk-gps" style="margin:0;font-size:12.5px;color:var(--text-muted);">Waiting for live GPS signal…</p>
+      <?= ui_map_canvas('map-clockout', 220) ?>
+    </div>
+    <div><?= ui_button('Clock Out & Lock Shift', 'primary', 'md', 'submit', 'check', 'id="btn-clock-submit" disabled') ?></div>
   </form>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const picker = BridgAppMap.capturePicker({
+        mapId: 'map-clockout', latEl: '#latitude', lngEl: '#longitude',
+        accEl: '#gps_accuracy_m', addrEl: '#address', statusEl: '#clk-gps',
+        submitBtn: '#btn-clock-submit', label: 'Clock-Out Position', kind: 'clock_out',
+      });
+      document.getElementById('btn-fetch-gps')?.addEventListener('click', picker.fetchNow);
+    });
+  </script>
 <?php else: ?>
   <?php ui_card_head('Shift completed', 'Attendance record locked for today.'); ?>
-  <p style="font-size:14px;margin:0;">Clocked in at <strong class="ba-tabular"><?= e(date('H:i', strtotime($duty['clock_in_time']))) ?></strong> · Clocked out at <strong class="ba-tabular"><?= e(date('H:i', strtotime($duty['clock_out_time']))) ?></strong> · Visits: <strong><?= (int) $duty['visits_logged'] ?> / <?= (int) $duty['target_visits'] ?></strong></p>
+  <p style="font-size:14px;margin:0 0 12px;">
+    In: <strong class="ba-tabular"><?= e(date('H:i', strtotime($duty['clock_in_time']))) ?></strong> (<?= e($duty['clock_in_address'] ?: 'GPS logged') ?>) ·
+    Out: <strong class="ba-tabular"><?= e(date('H:i', strtotime($duty['clock_out_time']))) ?></strong> (<?= e($duty['clock_out_address'] ?: 'GPS logged') ?>) ·
+    Visits: <strong><?= (int) $duty['visits_logged'] ?> / <?= (int) $duty['target_visits'] ?></strong>
+  </p>
+  <?php if ($duty['clock_in_lat'] !== null && $duty['clock_out_lat'] !== null): ?>
+    <?= ui_map_canvas('map-shift-done', 240) ?>
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        BridgAppMap.showPins('map-shift-done', [
+          { lat: <?= json_encode((float) $duty['clock_in_lat']) ?>, lng: <?= json_encode((float) $duty['clock_in_lng']) ?>, label: 'Clock In', sub: <?= json_encode($duty['clock_in_address'] ?? '') ?>, kind: 'clock_in' },
+          { lat: <?= json_encode((float) $duty['clock_out_lat']) ?>, lng: <?= json_encode((float) $duty['clock_out_lng']) ?>, label: 'Clock Out', sub: <?= json_encode($duty['clock_out_address'] ?? '') ?>, kind: 'clock_out' }
+        ], true);
+      });
+    </script>
+  <?php endif; ?>
 <?php endif;
-ui_card_close(); ui_shell_end();
+ui_card_close(); ui_shell_end(); ?>

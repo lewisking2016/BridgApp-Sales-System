@@ -159,6 +159,7 @@ if ($isTeamView):
         ['mod' => 'leads',      'label' => 'New Lead',      'href' => '/leads/create.php',     'icon' => 'plus'],
         ['mod' => 'leads',      'label' => 'Pipeline Board','href' => '/leads/kanban.php',     'icon' => 'chart'],
         ['mod' => 'visits',     'label' => 'Log Visit',     'href' => '/visits/create.php',    'icon' => 'visit'],
+        ['mod' => 'attendance', 'label' => 'Trail Map',     'href' => '/attendance/map.php',   'icon' => 'visit'],
         ['mod' => 'calls',      'label' => 'Log Call',      'href' => '/calls/create.php',     'icon' => 'call'],
         ['mod' => 'reports',    'label' => 'Forecast',      'href' => '/reports/forecast.php', 'icon' => 'accounts'],
         ['mod' => 'tasks',      'label' => 'Assign Task',   'href' => '/tasks/create.php',     'icon' => 'tasks'],

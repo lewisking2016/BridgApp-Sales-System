@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/maps.php';
 require_once __DIR__ . '/../../app/ui.php';
 
 [$user, $scope] = require_module('visits');
@@ -35,5 +36,24 @@ ui_card_open('rise');
   <div><dt class="ba-microlabel">Duration</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= $visit['duration_minutes'] !== null ? (int) $visit['duration_minutes'] . ' minutes' : 'Not recorded' ?></dd></div>
   <div><dt class="ba-microlabel">Coordinates / Accuracy</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= ($visit['latitude'] !== null && $visit['longitude'] !== null) ? e($visit['latitude'] . ', ' . $visit['longitude']) . ($visit['gps_accuracy_m'] !== null ? ' (±' . (int) $visit['gps_accuracy_m'] . 'm)' : '') : 'No GPS proof' ?></dd></div>
   <div><dt class="ba-microlabel">Notes</dt><dd style="margin:4px 0 0;color:var(--text-muted);"><?= nl2br(e($visit['notes'] ?? '—')) ?></dd></div>
+  <?php if ($visit['latitude'] !== null && $visit['longitude'] !== null): ?>
+    <div>
+      <?php ui_map_assets(); ?>
+      <dt class="ba-microlabel" style="margin-bottom:6px;">Visit Map Proof</dt>
+      <?= ui_map_canvas('map-visit-view', 240) ?>
+      <div style="margin-top:8px;"><?= ui_gmaps_link($visit['latitude'], $visit['longitude']) ?></div>
+      <script>
+        document.addEventListener('DOMContentLoaded', () => {
+          BridgAppMap.showPins('map-visit-view', [{
+            lat: <?= json_encode((float) $visit['latitude']) ?>,
+            lng: <?= json_encode((float) $visit['longitude']) ?>,
+            label: <?= json_encode($visit['business_name']) ?>,
+            sub: <?= json_encode($visit['rep_name'] . ' · ' . $visit['geofence_status']) ?>,
+            kind: <?= json_encode($visit['geofence_status'] === 'verified' ? 'visit' : 'warn') ?>
+          }], false);
+        });
+      </script>
+    </div>
+  <?php endif; ?>
 </dl>
 <?php ui_card_close(); ui_shell_end(); ?>

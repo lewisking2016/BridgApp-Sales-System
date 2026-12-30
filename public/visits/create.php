@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/maps.php';
 require_once __DIR__ . '/../../app/ui.php';
 
 [$user, $scope] = require_module('visits');
@@ -50,6 +51,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($biz === '') {
             $error = 'Select a lead or enter a business name.';
+        } elseif ($lat === null || $lng === null) {
+            $error = 'Live GPS location is mandatory for every shop visit. Tap "Fetch Location" before saving.';
         } else {
             $geofenceStatus = 'no_location';
             $distanceMetres = null;
@@ -127,6 +130,7 @@ if (!$onDuty && $user['role'] === 'rep'): ?>
   </div>
 <?php endif;
 
+ui_map_assets();
 ui_card_open('rise');
 if ($error !== ''): ?><div role="alert" style="margin-bottom:12px;padding:10px;border-radius:12px;background:var(--danger-bg);color:var(--danger);"><?= e($error) ?></div><?php endif; ?>
 <form method="post" style="display:grid;gap:14px;max-width:620px;">
@@ -167,14 +171,27 @@ if ($error !== ''): ?><div role="alert" style="margin-bottom:12px;padding:10px;b
     <label class="ba-label" for="notes">Visit notes</label>
     <textarea id="notes" name="notes" rows="3" class="ba-input" style="width:100%;"></textarea>
   </div>
-  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <input type="hidden" id="latitude" name="latitude">
-    <input type="hidden" id="longitude" name="longitude">
+  <div style="display:grid;gap:8px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--paper-50);">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <span class="ba-label" style="margin:0;">Live Visit GPS Proof (mandatory) *</span>
+      <button type="button" class="ba-btn ba-btn--secondary ba-btn--sm" id="btn-fetch-visit-gps">Fetch Location</button>
+    </div>
+    <input type="hidden" id="latitude" name="latitude" required>
+    <input type="hidden" id="longitude" name="longitude" required>
     <input type="hidden" id="gps_accuracy_m" name="gps_accuracy_m">
-    <button type="button" class="ba-btn ba-btn--secondary ba-btn--sm" onclick="BridgAppGPS({latEl:'#latitude',lngEl:'#longitude',accEl:'#gps_accuracy_m',statusEl:'#visit-gps'})">Capture GPS</button>
-    <span id="visit-gps" style="font-size:12.5px;color:var(--text-muted);">Tap to attach GPS proof</span>
+    <p id="visit-gps" style="margin:0;font-size:12.5px;color:var(--text-muted);">Waiting for GPS signal…</p>
+    <?= ui_map_canvas('map-visit-create', 220) ?>
   </div>
-  <div><?= ui_button('Save Visit', 'primary', 'md', 'submit', 'visit') ?></div>
+  <div><?= ui_button('Save Visit', 'primary', 'md', 'submit', 'visit', 'id="btn-save-visit" disabled') ?></div>
 </form>
-<script>document.addEventListener('DOMContentLoaded', () => BridgAppGPS({latEl:'#latitude',lngEl:'#longitude',accEl:'#gps_accuracy_m',statusEl:'#visit-gps'}));</script>
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const picker = BridgAppMap.capturePicker({
+      mapId: 'map-visit-create', latEl: '#latitude', lngEl: '#longitude',
+      accEl: '#gps_accuracy_m', statusEl: '#visit-gps',
+      submitBtn: '#btn-save-visit', label: 'Shop Visit Pin', kind: 'visit',
+    });
+    document.getElementById('btn-fetch-visit-gps')?.addEventListener('click', picker.fetchNow);
+  });
+</script>
 <?php ui_card_close(); ui_shell_end(); ?>

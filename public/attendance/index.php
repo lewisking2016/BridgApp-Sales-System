@@ -16,7 +16,7 @@ $rows = db()->query(
 )->fetchAll();
 
 ui_shell_start(['title' => 'Team Attendance', 'active' => 'attendance', 'user' => $user]);
-ui_page_header('Team Attendance', 'Clock-ins, targets, and end-of-day completion.', 'BridgApp CRM / Attendance / Team', ui_button_link('My Clock In', '/attendance/clock.php', 'secondary', 'md', 'clock'));
+ui_page_header('Team Attendance', 'Clock-ins, targets, and end-of-day completion.', 'BridgApp CRM / Attendance / Team', ui_button_link('Trail & Integrity Map', '/attendance/map.php', 'primary', 'md', 'visit') . ui_button_link('My Clock In', '/attendance/clock.php', 'secondary', 'md', 'clock'));
 ui_card_open('rise');
 if (empty($rows)):
     echo ui_empty_state('No attendance records yet', 'Records appear once team members clock in.');
