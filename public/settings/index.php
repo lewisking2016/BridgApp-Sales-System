@@ -27,6 +27,9 @@ $settingKeys = [
     'followup_reminder_time'     => 'Follow-up reminder time (EAT, HH:MM)',
     'clockin_reminder_time'      => 'Clock-in reminder time (EAT, HH:MM)',
     'weekly_report_time'         => 'Weekly report time (EAT, HH:MM)',
+    'clock_in_cutoff_time'       => 'Clock-in cutoff time (EAT, HH:MM)',
+    'auto_clockout_time'         => 'Auto clock-out time (EAT, HH:MM)',
+    'min_daily_hours'            => 'Minimum daily working hours',
     'inbound_webhook_secret'     => 'Inbound web-to-lead HMAC secret (optional)',
     'google_maps_api_key'        => 'Google Maps API Key (HTTP-referrer restricted)',
 ];

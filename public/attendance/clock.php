@@ -9,10 +9,26 @@ require_once __DIR__ . '/../../app/ui.php';
 $pdo = db();
 $uid = (int) $user['id'];
 $today = date('Y-m-d');
+$cutoffTime = get_setting('clock_in_cutoff_time', '17:00');
+$autoOutTime = get_setting('auto_clockout_time', '17:00');
+$minDailyHours = max(1, (float) get_setting('min_daily_hours', '5'));
+$nowHm = date('H:i');
+$pastCutoff = ($nowHm >= $cutoffTime);
 
 $stmt = $pdo->prepare('SELECT * FROM attendance WHERE user_id = ? AND work_date = ? LIMIT 1');
 $stmt->execute([$uid, $today]);
 $duty = $stmt->fetch();
+
+// Safety net: if today's shift is still open past auto_clockout_time, auto-close it honestly (no fake GPS).
+if ($duty && empty($duty['clock_out_time']) && $nowHm >= $autoOutTime) {
+    $closeDt = "{$today} {$autoOutTime}:00";
+    $pdo->prepare('UPDATE attendance SET clock_out_time = ?, clock_out_note = ?, is_locked = 1 WHERE id = ?')
+        ->execute([$closeDt, "Auto clocked out by system at {$autoOutTime} EAT.", (int) $duty['id']]);
+    $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'attendance', ?, 'auto_clocked_out', 'amber', ?)")
+        ->execute([$uid, (int) $duty['id'], "System auto clocked out shift at {$autoOutTime} EAT (no manual clock-out)."]);
+    $stmt->execute([$uid, $today]);
+    $duty = $stmt->fetch();
+}
 
 $tStmt = $pdo->prepare("SELECT COUNT(*) FROM tasks WHERE user_id = ? AND status = 'open'");
 $tStmt->execute([$uid]);
@@ -45,7 +61,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'clock_in' && !$duty) {
             $task = trim((string) ($_POST['planned_task'] ?? ''));
             $target = max(1, (int) ($_POST['target_visits'] ?? $defaultTarget));
-            if ($task === '') {
+            if ($user['role'] === 'rep' && $pastCutoff) {
+                $error = "Clock-in closed — you cannot clock in past {$cutoffTime} EAT.";
+            } elseif ($task === '') {
                 $error = 'Blocked — planned task is required to clock in.';
             } else {
                 $minPer = (int) get_setting('minutes_per_visit', '15');
@@ -66,8 +84,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($openTasks > 0 && $note === '') {
                 $error = "You have {$openTasks} open task(s). Add a note explaining them before clocking out.";
             } else {
-                $pdo->prepare('UPDATE attendance SET clock_out_time = NOW(), clock_out_lat = ?, clock_out_lng = ?, clock_out_address = ?, clock_out_accuracy_m = ?, clock_out_note = ?, is_locked = 1 WHERE id = ?')
-                    ->execute([$lat, $lng, $addr, $acc, $note ?: null, (int) $duty['id']]);
+                $minsWorked = max(0, (int) round((time() - strtotime((string) $duty['clock_in_time'])) / 60));
+                $underHours = ($minsWorked < (int) round($minDailyHours * 60));
+                $newStatus = $underHours ? 'half_day' : 'present';
+
+                $pdo->prepare('UPDATE attendance SET clock_out_time = NOW(), clock_out_lat = ?, clock_out_lng = ?, clock_out_address = ?, clock_out_accuracy_m = ?, clock_out_note = ?, status = ?, is_locked = 1 WHERE id = ?')
+                    ->execute([$lat, $lng, $addr, $acc, $note ?: null, $newStatus, (int) $duty['id']]);
+
+                if ($underHours) {
+                    $hrsFmt = sprintf('%dh %02dm', intdiv($minsWorked, 60), $minsWorked % 60);
+                    $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'attendance', ?, 'under_hours_shift', 'amber', ?)")
+                        ->execute([$uid, (int) $duty['id'], "Worked {$hrsFmt}, below minimum {$minDailyHours}h daily requirement."]);
+                }
 
                 // Integrity check: did the rep clock in and clock out from the exact same spot?
                 if ($duty['clock_in_lat'] !== null && $duty['clock_in_lng'] !== null) {
@@ -99,8 +127,14 @@ if ($error !== ''): ?><div role="alert" style="margin-bottom:14px;padding:10px 1
 
 ui_map_assets();
 ui_card_open('rise');
-if (!$duty): ?>
-  <?php ui_card_head('Start your shift', ui_map_provider_note()); ?>
+if (!$duty):
+  if ($user['role'] === 'rep' && $pastCutoff): ?>
+    <div style="padding:18px;border-radius:14px;background:var(--danger-bg);color:var(--danger);">
+      <strong>Shift window closed</strong>
+      <p style="margin:6px 0 0;font-size:13.5px;">Clock-in closes at <strong><?= e($cutoffTime) ?> EAT</strong> daily (minimum <?= e((string) $minDailyHours) ?> working hours per day). Please clock in earlier tomorrow.</p>
+    </div>
+  <?php else: ?>
+  <?php ui_card_head('Start your shift', "Clock-in closes at {$cutoffTime} EAT · Minimum {$minDailyHours}h/day · " . ui_map_provider_note()); ?>
   <form method="post" style="display:grid;gap:14px;max-width:680px;">
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="clock_in">
@@ -136,6 +170,7 @@ if (!$duty): ?>
       document.getElementById('btn-fetch-gps')?.addEventListener('click', picker.fetchNow);
     });
   </script>
+  <?php endif; ?>
 <?php elseif (empty($duty['clock_out_time'])): ?>
   <?php ui_card_head('You are on duty', 'Since ' . date('H:i', strtotime($duty['clock_in_time'])) . ' · Expected finish ' . date('H:i', strtotime($duty['expected_end_time']))); ?>
   <div class="ba-kpi-grid" style="margin-bottom:16px;">

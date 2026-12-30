@@ -421,5 +421,8 @@ INSERT INTO settings (`key`, `value`) VALUES
   ('target_2027_active_users', '1500'),
   ('target_2027_mrr_kes', '500000'),
   ('target_2027_mrr_stretch_kes', '1000000'),
-  ('dukapos_demo_url', 'https://dukapos.africa')
+  ('dukapos_demo_url', 'https://dukapos.africa'),
+  ('clock_in_cutoff_time', '17:00'),
+  ('auto_clockout_time', '17:00'),
+  ('min_daily_hours', '5')
 ON DUPLICATE KEY UPDATE `value` = VALUES(`value`);
