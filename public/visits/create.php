@@ -10,9 +10,10 @@ $pdo = db();
 $uid = (int) $user['id'];
 $today = date('Y-m-d');
 
-$attStmt = $pdo->prepare('SELECT id FROM attendance WHERE user_id = ? AND work_date = ? AND clock_in_time IS NOT NULL AND clock_out_time IS NULL LIMIT 1');
-$attStmt->execute([$uid, $today]);
-$onDuty = (bool) $attStmt->fetchColumn();
+$shift = shift_status_for_user($uid);
+$shiftState = $shift['state'];
+$onDuty = ($shiftState === 'on_duty');
+$blockedBeforeClockIn = ($user['role'] === 'rep' && $shiftState === 'before_clock_in');
 
 $territories = $pdo->query('SELECT id, name FROM territories ORDER BY name ASC')->fetchAll();
 $leadSql = $scope === 'all' ? 'SELECT id, business_name, phone, territory_id, status, latitude, longitude FROM leads ORDER BY business_name ASC' : 'SELECT id, business_name, phone, territory_id, status, latitude, longitude FROM leads WHERE assigned_to = ? ORDER BY business_name ASC';
@@ -26,7 +27,7 @@ $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf($_POST['csrf_token'] ?? null)) {
         $error = 'Security check expired.';
-    } elseif (!$onDuty && $user['role'] === 'rep') {
+    } elseif ($blockedBeforeClockIn) {
         $error = 'You must clock in before logging a visit.';
     } else {
         $leadId   = !empty($_POST['lead_id']) ? (int) $_POST['lead_id'] : null;
@@ -79,16 +80,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $ins = $pdo->prepare(
-                'INSERT INTO visits (user_id, lead_id, business_name, latitude, longitude, gps_accuracy_m, check_in_time, check_out_time, duration_minutes, geofence_status, distance_metres, notes)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO visits (user_id, lead_id, business_name, latitude, longitude, gps_accuracy_m, check_in_time, check_out_time, duration_minutes, geofence_status, distance_metres, shift_state, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
-            $ins->execute([$uid, $leadId, $biz, $lat, $lng, $acc, $now, $checkOut, $dur, $geofenceStatus, $distanceMetres, $notes]);
+            $ins->execute([$uid, $leadId, $biz, $lat, $lng, $acc, $now, $checkOut, $dur, $geofenceStatus, $distanceMetres, $shiftState, $notes]);
             $visitId = (int) $pdo->lastInsertId();
 
             // Update attendance visit counter
             $pdo->prepare('UPDATE attendance SET visits_logged = visits_logged + 1 WHERE user_id = ? AND work_date = ?')->execute([$uid, $today]);
 
             // Integrity checks
+            if ($shiftState === 'after_clock_out') {
+                $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'visit', ?, 'after_hours_visit', 'amber', ?)")
+                    ->execute([$uid, $visitId, "Visit to \"{$biz}\" logged after clock-out — manager review recommended."]);
+            }
             $minDur = (int) get_setting('min_visit_duration_minutes', '3');
             if ($geofenceStatus === 'unverified') {
                 $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'visit', ?, 'outside_geofence', 'amber', ?)")
@@ -123,10 +128,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ui_shell_start(['title' => 'Log Visit', 'active' => 'visits', 'user' => $user]);
 ui_page_header('Log Shop Visit', 'GPS coordinates and timestamp are captured automatically.', 'BridgApp CRM / Visits / New', ui_button_link('Back', '/visits/index.php', 'secondary', 'sm'));
 
-if (!$onDuty && $user['role'] === 'rep'): ?>
-  <div class="ba-duty-banner" style="background:var(--warn-bg);border-color:var(--warn);">
-    <span><?= ui_status_pill('warn', 'Not clocked in') ?> — You must clock in before logging a visit.</span>
+if ($blockedBeforeClockIn): ?>
+  <div class="ba-duty-banner" style="background:var(--danger-bg);border-color:var(--danger);">
+    <span><?= ui_status_pill('danger', 'Clock-in required') ?> — You must clock in before logging a shop visit.</span>
     <?= ui_button_link('Clock In Now', '/attendance/clock.php', 'vivid', 'sm', 'clock') ?>
+  </div>
+<?php elseif ($shiftState === 'after_clock_out'): ?>
+  <div class="ba-duty-banner" style="background:var(--warn-bg);border-color:var(--warn);">
+    <span><?= ui_status_pill('warn', 'After clock-out') ?> — This visit will be tagged <strong>After clock-out</strong> and flagged for manager review.</span>
   </div>
 <?php endif;
 

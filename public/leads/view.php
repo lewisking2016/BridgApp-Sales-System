@@ -121,6 +121,12 @@ ui_page_header(
       <div><dt class="ba-microlabel">Territory</dt><dd style="margin:3px 0 0;"><?= e($lead['territory_name'] ?? '—') ?></dd></div>
       <div><dt class="ba-microlabel">Owner</dt><dd style="margin:3px 0 0;"><?= e($lead['owner_name'] ?? '—') ?></dd></div>
       <div><dt class="ba-microlabel">Source</dt><dd style="margin:3px 0 0;"><?= e(ucfirst($lead['source'])) ?></dd></div>
+      <?php
+        $ls = $lead['shift_state'] ?? 'on_duty';
+        $lsTone = $ls === 'on_duty' ? 'ok' : ($ls === 'after_clock_out' ? 'warn' : 'danger');
+        $lsLabel = match ($ls) { 'after_clock_out' => 'After clock-out', 'before_clock_in' => 'Before clock-in', default => 'On shift' };
+      ?>
+      <div><dt class="ba-microlabel">Shift Timing</dt><dd style="margin:3px 0 0;"><?= ui_status_pill($lsTone, $lsLabel) ?></dd></div>
       <div><dt class="ba-microlabel">Next Follow-up</dt><dd class="ba-tabular" style="margin:3px 0 0;"><?= e($lead['next_follow_up'] ?? '—') ?></dd></div>
       <div><dt class="ba-microlabel">GPS Coordinates</dt><dd class="ba-tabular" style="margin:3px 0 0;"><?= ($lead['latitude'] !== null && $lead['longitude'] !== null) ? e($lead['latitude'] . ', ' . $lead['longitude']) : 'Not pinned' ?></dd></div>
       <?php if ($lead['latitude'] !== null && $lead['longitude'] !== null): ?>

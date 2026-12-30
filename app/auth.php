@@ -148,6 +148,22 @@ function logout_user(): void
     session_destroy();
 }
 
+/** Return today's shift state for a user: on_duty | before_clock_in | after_clock_out. */
+function shift_status_for_user(int $userId): array
+{
+    $stmt = db()->prepare('SELECT * FROM attendance WHERE user_id = ? AND work_date = CURDATE() LIMIT 1');
+    $stmt->execute([$userId]);
+    $duty = $stmt->fetch() ?: null;
+
+    if (!$duty || empty($duty['clock_in_time'])) {
+        return ['state' => 'before_clock_in', 'duty' => $duty];
+    }
+    if (!empty($duty['clock_out_time'])) {
+        return ['state' => 'after_clock_out', 'duty' => $duty];
+    }
+    return ['state' => 'on_duty', 'duty' => $duty];
+}
+
 /** Write an immutable audit trail entry. */
 function audit_log(
     ?int $actorUserId,

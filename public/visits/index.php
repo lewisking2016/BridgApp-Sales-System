@@ -40,6 +40,7 @@ else: ?>
           <th>Business</th>
           <?php if ($scope === 'all'): ?><th>Rep</th><?php endif; ?>
           <th>Check-in</th>
+          <th>Shift</th>
           <th>Duration</th>
           <th>GPS Proof</th>
           <th></th>
@@ -49,11 +50,15 @@ else: ?>
         <?php foreach ($visits as $v):
             $tone = $v['geofence_status'] === 'verified' ? 'ok' : ($v['geofence_status'] === 'unverified' ? 'warn' : 'neutral');
             $lbl  = $v['geofence_status'] === 'verified' ? 'Verified' : ($v['geofence_status'] === 'unverified' ? 'Unverified (' . (int) $v['distance_metres'] . 'm)' : 'No location');
+            $vs = $v['shift_state'] ?? 'on_duty';
+            $vsTone = $vs === 'on_duty' ? 'ok' : ($vs === 'after_clock_out' ? 'warn' : 'danger');
+            $vsLabel = match ($vs) { 'after_clock_out' => 'After clock-out', 'before_clock_in' => 'Before clock-in', default => 'On shift' };
         ?>
           <tr>
             <td><strong><?= e($v['business_name']) ?></strong></td>
             <?php if ($scope === 'all'): ?><td><?= e($v['rep_name']) ?></td><?php endif; ?>
             <td class="ba-tabular"><?= e(date('j M H:i', strtotime($v['check_in_time']))) ?></td>
+            <td><?= ui_status_pill($vsTone, $vsLabel) ?></td>
             <td class="ba-tabular"><?= $v['duration_minutes'] !== null ? (int) $v['duration_minutes'] . ' min' : 'Open' ?></td>
             <td><?= ui_status_pill($tone, $lbl) ?></td>
             <td style="text-align:right;"><?= ui_button_link('View', '/visits/view.php?id=' . (int) $v['id'], 'secondary', 'sm') ?></td>

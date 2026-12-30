@@ -8,6 +8,9 @@ require_once __DIR__ . '/../../app/ui.php';
 [$user, $scope] = require_module('leads');
 $pdo = db();
 $uid = (int) $user['id'];
+$shift = shift_status_for_user($uid);
+$shiftState = $shift['state'];
+$blockedBeforeClockIn = ($user['role'] === 'rep' && $shiftState === 'before_clock_in');
 $territories = $pdo->query('SELECT id, name FROM territories ORDER BY name ASC')->fetchAll();
 $reps = $scope === 'all' ? $pdo->query("SELECT id, name FROM users WHERE status = 'active' ORDER BY name ASC")->fetchAll() : [];
 
@@ -42,7 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $dupRow = $dq->fetch() ?: null;
         }
 
-        if ($biz === '' || $loc === '') {
+        if ($blockedBeforeClockIn) {
+            $error = 'You must clock in before creating a lead.';
+        } elseif ($biz === '' || $loc === '') {
             $error = 'Business name and location are required.';
         } elseif ($lat === null || $lng === null) {
             $error = 'GPS location is mandatory when recording a lead. Tap "Fetch Location" so the exact shop position is pinned on the map.';
@@ -50,15 +55,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Possible duplicate: "' . $dupRow['business_name'] . '" (' . ($dupRow['phone'] ?: 'no phone') . ', stage: ' . $dupRow['status'] . ') already exists. Tick "Create anyway" below if this is a separate branch.';
         } else {
             $stmt = $pdo->prepare(
-                'INSERT INTO leads (business_name, contact_person, phone, category, location_text, latitude, longitude, territory_id, status, estimated_value_cents, source, dukapos_activated, flyer_left, etims_interest, assigned_to, created_by, next_follow_up, notes)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'new\', ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO leads (business_name, contact_person, phone, category, location_text, latitude, longitude, territory_id, status, estimated_value_cents, source, dukapos_activated, flyer_left, etims_interest, shift_state, assigned_to, created_by, next_follow_up, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'new\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
             $stmt->execute([
                 $biz, $contact ?: null, $phone ?: null, $category, $loc, $lat, $lng,
-                $tid, $estCents, $source, $activated, $flyerLeft, $etimsInterest, $assignedTo, $uid, $followUp, $notes,
+                $tid, $estCents, $source, $activated, $flyerLeft, $etimsInterest, $shiftState, $assignedTo, $uid, $followUp, $notes,
             ]);
             $newId = (int) $pdo->lastInsertId();
-            audit_log($uid, 'lead.create', 'leads', $newId, null, ['business_name' => $biz, 'assigned_to' => $assignedTo]);
+            if ($shiftState === 'after_clock_out') {
+                $pdo->prepare("INSERT INTO integrity_flags (user_id, entity_type, entity_id, flag_type, severity, details) VALUES (?, 'lead', ?, 'after_hours_lead', 'amber', ?)")
+                    ->execute([$uid, $newId, "Lead \"{$biz}\" created after clock-out — manager review recommended."]);
+            }
+            audit_log($uid, 'lead.create', 'leads', $newId, null, ['business_name' => $biz, 'assigned_to' => $assignedTo, 'shift_state' => $shiftState]);
             header('Location: /leads/view.php?id=' . $newId);
             exit;
         }
@@ -69,6 +78,16 @@ ui_shell_start(['title' => 'New Lead', 'active' => 'leads', 'user' => $user]);
 ui_page_header('New Lead', 'Record a new shop or business opportunity.', 'BridgApp CRM / Leads / New', ui_button_link('Back', '/leads/index.php', 'secondary', 'sm'));
 
 ui_map_assets();
+if ($blockedBeforeClockIn): ?>
+  <div class="ba-duty-banner" style="background:var(--danger-bg);border-color:var(--danger);">
+    <span><?= ui_status_pill('danger', 'Clock-in required') ?> — You must clock in before creating leads.</span>
+    <?= ui_button_link('Clock In Now', '/attendance/clock.php', 'vivid', 'sm', 'clock') ?>
+  </div>
+<?php elseif ($shiftState === 'after_clock_out'): ?>
+  <div class="ba-duty-banner" style="background:var(--warn-bg);border-color:var(--warn);">
+    <span><?= ui_status_pill('warn', 'After clock-out') ?> — This lead will be tagged <strong>After clock-out</strong> and flagged for manager review.</span>
+  </div>
+<?php endif;
 ui_card_open('rise');
 if ($error !== ''): ?>
   <div role="alert" style="margin-bottom:14px;padding:10px 12px;border-radius:12px;background:var(--danger-bg);color:var(--danger);font-size:13px;"><?= e($error) ?></div>

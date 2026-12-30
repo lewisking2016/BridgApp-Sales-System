@@ -32,6 +32,12 @@ ui_card_open('rise');
 ?>
 <dl style="display:grid;gap:12px;margin:0;font-size:14px;">
   <div><dt class="ba-microlabel">GPS Status</dt><dd style="margin:4px 0 0;"><?= ui_status_pill($tone, ucfirst(str_replace('_', ' ', $visit['geofence_status']))) ?><?= $visit['distance_metres'] !== null ? ' · ' . (int) $visit['distance_metres'] . 'm from lead pin' : '' ?></dd></div>
+  <?php
+    $vs = $visit['shift_state'] ?? 'on_duty';
+    $vsTone = $vs === 'on_duty' ? 'ok' : ($vs === 'after_clock_out' ? 'warn' : 'danger');
+    $vsLabel = match ($vs) { 'after_clock_out' => 'After clock-out', 'before_clock_in' => 'Before clock-in', default => 'On shift' };
+  ?>
+  <div><dt class="ba-microlabel">Shift Timing</dt><dd style="margin:4px 0 0;"><?= ui_status_pill($vsTone, $vsLabel) ?></dd></div>
   <div><dt class="ba-microlabel">Check-in Time</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= e($visit['check_in_time']) ?></dd></div>
   <div><dt class="ba-microlabel">Duration</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= $visit['duration_minutes'] !== null ? (int) $visit['duration_minutes'] . ' minutes' : 'Not recorded' ?></dd></div>
   <div><dt class="ba-microlabel">Coordinates / Accuracy</dt><dd class="ba-tabular" style="margin:4px 0 0;"><?= ($visit['latitude'] !== null && $visit['longitude'] !== null) ? e($visit['latitude'] . ', ' . $visit['longitude']) . ($visit['gps_accuracy_m'] !== null ? ' (±' . (int) $visit['gps_accuracy_m'] . 'm)' : '') : 'No GPS proof' ?></dd></div>
