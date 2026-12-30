@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../app/permissions.php';
+require_once __DIR__ . '/../../app/mailer.php';
 require_once __DIR__ . '/../../app/ui.php';
 
 [$user, $scope] = require_module('leads');
@@ -43,6 +44,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $product, $plan, $feeCents, $startDate, $renewalDate, (int) $lead['assigned_to'], $lead['notes'],
         ]);
         $accId = (int) $pdo->lastInsertId();
+
+        // SaS automation: spawn DukaPOS activation tasks automatically
+        $ownerId = (int) $lead['assigned_to'];
+        $taskIns = $pdo->prepare("INSERT INTO tasks (user_id, title, description, due_date, status, created_by) VALUES (?, ?, ?, DATE_ADD(CURDATE(), INTERVAL ? DAY), 'open', ?)");
+        $bizName = (string) $lead['business_name'];
+        $taskIns->execute([$ownerId, "Activate {$bizName}: list 3 products", 'Ensure at least 3 shop items are listed in DukaPOS.', 2, $uid]);
+        $taskIns->execute([$ownerId, "Activate {$bizName}: connect M-Pesa", 'Verify M-Pesa Till/Paybill setup inside DukaPOS.', 3, $uid]);
+        $taskIns->execute([$ownerId, "Activate {$bizName}: confirm eTIMS", 'Confirm KRA eTIMS readiness/onboarding status.', 7, $uid]);
+
+        // Notify admins/managers via official email queue
+        $feeFmt = format_kes_cents($feeCents);
+        foreach ($pdo->query("SELECT id, email FROM users WHERE role IN ('admin','manager') AND status = 'active'")->fetchAll() as $mgr) {
+            queue_email(
+                (string) $mgr['email'],
+                (int) $mgr['id'],
+                "New account: {$bizName} on " . ucfirst($plan),
+                "{$user['name']} converted {$bizName} to {$product} (" . ucfirst($plan) . " — {$feeFmt}/mo). 3 activation tasks were auto-assigned.",
+                'manager_new_account',
+                'accounts',
+                $accId
+            );
+        }
+
         audit_log($uid, 'lead.convert', 'accounts', $accId, ['lead_id' => $id], ['plan' => $plan, 'monthly_fee_cents' => $feeCents]);
         header('Location: /accounts/view.php?id=' . $accId);
         exit;

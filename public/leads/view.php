@@ -7,7 +7,7 @@ require_once __DIR__ . '/../../app/ui.php';
 [$user, $scope] = require_module('leads');
 $pdo = db();
 $uid = (int) $user['id'];
-$id = (int) ($_GET['id'] ?? 0);
+$id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 
 $sql = 'SELECT l.*, t.name AS territory_name, u.name AS owner_name FROM leads l LEFT JOIN territories t ON t.id = l.territory_id LEFT JOIN users u ON u.id = l.assigned_to WHERE l.id = ?';
 $params = [$id];
@@ -23,11 +23,41 @@ if (!$lead) {
     exit('Lead not found or not assigned to you.');
 }
 
+// Inline Quick-Log Activity (SaS fast capture)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && verify_csrf($_POST['csrf_token'] ?? null)) {
+    $type = in_array($_POST['type'] ?? 'note', ['note','call','email','whatsapp','demo','visit'], true) ? (string) $_POST['type'] : 'note';
+    $outcome = in_array($_POST['outcome'] ?? 'other', ['no_interest','interested','callback','demo_booked','closed','other'], true) ? (string) $_POST['outcome'] : 'other';
+    $notes = trim((string) ($_POST['notes'] ?? '')) ?: null;
+    $nextStep = trim((string) ($_POST['next_step'] ?? '')) ?: null;
+    $nextDate = trim((string) ($_POST['next_follow_up'] ?? '')) ?: null;
+    if ($notes !== null || $nextStep !== null) {
+        $pdo->prepare('INSERT INTO lead_activities (lead_id, user_id, type, outcome, notes, next_step) VALUES (?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $uid, $type, $outcome, $notes, $nextStep]);
+        if ($nextDate !== null) {
+            $pdo->prepare('UPDATE leads SET next_follow_up = ? WHERE id = ?')->execute([$nextDate, $id]);
+        } else {
+            $pdo->prepare('UPDATE leads SET updated_at = NOW() WHERE id = ?')->execute([$id]);
+        }
+        if ($outcome === 'closed') {
+            $pdo->prepare("UPDATE leads SET status = 'won' WHERE id = ?")->execute([$id]);
+        }
+    }
+    header('Location: /leads/view.php?id=' . $id);
+    exit;
+}
+
 $actStmt = $pdo->prepare('SELECT a.*, u.name AS user_name FROM lead_activities a JOIN users u ON u.id = a.user_id WHERE a.lead_id = ? ORDER BY a.created_at DESC LIMIT 30');
 $actStmt->execute([$id]);
 $activities = $actStmt->fetchAll();
 
-$actions = ui_button_link('Edit', '/leads/edit.php?id=' . $id, 'secondary', 'md');
+$actions = '';
+$cleanPhone = preg_replace('/\D+/', '', (string) ($lead['phone'] ?? ''));
+if ($cleanPhone !== '') {
+    $waPhone = str_starts_with($cleanPhone, '0') ? ('254' . substr($cleanPhone, 1)) : $cleanPhone;
+    $actions .= ui_button_link('Call', 'tel:' . $cleanPhone, 'secondary', 'md', 'call');
+    $actions .= ui_button_link('WhatsApp', 'https://wa.me/' . $waPhone, 'secondary', 'md', 'mail');
+}
+$actions .= ui_button_link('Edit', '/leads/edit.php?id=' . $id, 'secondary', 'md');
 if ($lead['status'] === 'won') {
     $actions .= ui_button_link('Convert to Account', '/leads/convert.php?id=' . $id, 'vivid', 'md', 'accounts');
 }
@@ -43,6 +73,23 @@ ui_page_header(
 <div class="ba-grid-main rise">
   <?php ui_card_open(); ?>
     <?php ui_card_head('Activity timeline', count($activities) . ' recorded events', ui_button_link('Log Visit', '/visits/create.php?lead_id=' . $id, 'secondary', 'sm', 'visit') . ui_button_link('Log Call', '/calls/create.php?lead_id=' . $id, 'secondary', 'sm', 'call')); ?>
+    <form method="post" style="display:grid;gap:8px;margin-bottom:14px;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--paper-50);">
+      <?= csrf_field() ?>
+      <input type="hidden" name="id" value="<?= $id ?>">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;">
+        <select name="type" class="ba-select" style="min-height:38px;padding:4px 8px;font-size:13px;">
+          <option value="note">Note</option><option value="call">Call</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="demo">Demo</option>
+        </select>
+        <select name="outcome" class="ba-select" style="min-height:38px;padding:4px 8px;font-size:13px;">
+          <option value="interested">Interested</option><option value="callback">Callback</option><option value="demo_booked">Demo booked</option><option value="closed">Closed (Won)</option><option value="no_interest">No interest</option><option value="other">Other</option>
+        </select>
+        <input type="date" name="next_follow_up" class="ba-input" style="min-height:38px;padding:4px 8px;font-size:13px;" title="Next follow-up date">
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input type="text" name="notes" class="ba-input" style="flex:1;min-width:180px;min-height:38px;padding:4px 10px;font-size:13px;" placeholder="Quick note about this customer…" required>
+        <?= ui_button('Log', 'primary', 'sm', 'submit') ?>
+      </div>
+    </form>
     <?php if (empty($activities)): ?>
       <?= ui_empty_state('No activity yet', 'Log a visit or call to track progress on this lead.') ?>
     <?php else: ?>

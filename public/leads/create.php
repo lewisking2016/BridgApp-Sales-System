@@ -33,8 +33,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $activated = !empty($_POST['dukapos_activated']) ? 1 : 0;
         $assignedTo = ($scope === 'all' && !empty($_POST['assigned_to'])) ? (int) $_POST['assigned_to'] : $uid;
 
+        $allowDup = !empty($_POST['allow_duplicate']);
+        $dupRow = null;
+        if (!$allowDup && ($biz !== '' || $phone !== '')) {
+            $dq = $pdo->prepare('SELECT id, business_name, phone, status FROM leads WHERE business_name = ? OR (phone IS NOT NULL AND phone != \'\' AND phone = ?) LIMIT 1');
+            $dq->execute([$biz, $phone]);
+            $dupRow = $dq->fetch() ?: null;
+        }
+
         if ($biz === '' || $loc === '') {
             $error = 'Business name and location are required.';
+        } elseif ($dupRow) {
+            $error = 'Possible duplicate: "' . $dupRow['business_name'] . '" (' . ($dupRow['phone'] ?: 'no phone') . ', stage: ' . $dupRow['status'] . ') already exists. Tick "Create anyway" below if this is a separate branch.';
         } else {
             $stmt = $pdo->prepare(
                 'INSERT INTO leads (business_name, contact_person, phone, category, location_text, latitude, longitude, territory_id, status, estimated_value_cents, source, dukapos_activated, flyer_left, etims_interest, assigned_to, created_by, next_follow_up, notes)
@@ -151,6 +161,10 @@ if ($error !== ''): ?>
     <label class="ba-label" for="notes">Notes</label>
     <textarea id="notes" name="notes" rows="3" class="ba-input" style="width:100%;"></textarea>
   </div>
+  <label style="display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text-muted);cursor:pointer;">
+    <input type="checkbox" name="allow_duplicate" value="1">
+    <span>Create anyway if a similar business name or phone already exists</span>
+  </label>
   <div style="display:flex;gap:8px;">
     <?= ui_button('Save Lead', 'primary', 'md', 'submit', 'check') ?>
     <?= ui_button_link('Cancel', '/leads/index.php', 'ghost', 'md') ?>

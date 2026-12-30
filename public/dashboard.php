@@ -157,13 +157,13 @@ if ($isTeamView):
     <?php
     $teamShortcuts = [
         ['mod' => 'leads',      'label' => 'New Lead',      'href' => '/leads/create.php',     'icon' => 'plus'],
+        ['mod' => 'leads',      'label' => 'Pipeline Board','href' => '/leads/kanban.php',     'icon' => 'chart'],
         ['mod' => 'visits',     'label' => 'Log Visit',     'href' => '/visits/create.php',    'icon' => 'visit'],
         ['mod' => 'calls',      'label' => 'Log Call',      'href' => '/calls/create.php',     'icon' => 'call'],
+        ['mod' => 'reports',    'label' => 'Forecast',      'href' => '/reports/forecast.php', 'icon' => 'accounts'],
         ['mod' => 'tasks',      'label' => 'Assign Task',   'href' => '/tasks/create.php',     'icon' => 'tasks'],
         ['mod' => 'leave',      'label' => 'Approvals',     'href' => '/leave/approvals.php',  'icon' => 'leave'],
         ['mod' => 'emails',     'label' => 'Compose Email', 'href' => '/emails/compose.php',   'icon' => 'mail'],
-        ['mod' => 'integrity',  'label' => 'Integrity',     'href' => '/reports/integrity.php','icon' => 'shield'],
-        ['mod' => 'users',      'label' => 'New User',      'href' => '/users/create.php',     'icon' => 'leads'],
     ];
     $visibleShortcuts = array_filter($teamShortcuts, fn($s) => user_can($user, $s['mod']));
     if (!empty($visibleShortcuts)): ?>
@@ -389,6 +389,15 @@ if ($isTeamView):
     $tStmt->execute([$uid]);
     $myTasks = $tStmt->fetchAll();
 
+    // SaS Execution Queue: prioritized next actions for this rep
+    $fq = $pdo->prepare("SELECT id, business_name, status, next_follow_up FROM leads WHERE assigned_to = ? AND status NOT IN ('won','lost') AND next_follow_up IS NOT NULL AND next_follow_up <= CURDATE() ORDER BY next_follow_up ASC LIMIT 6");
+    $fq->execute([$uid]);
+    $dueFollowUps = $fq->fetchAll();
+
+    $aq = $pdo->prepare("SELECT id, business_name, mpesa_connected, products_listed FROM accounts WHERE assigned_to = ? AND status = 'active' AND (mpesa_connected = 0 OR products_listed < 3) ORDER BY created_at DESC LIMIT 4");
+    $aq->execute([$uid]);
+    $needsActivation = $aq->fetchAll();
+
     $yr = (int) date('Y');
     $bStmt = $pdo->prepare('SELECT annual_entitlement, annual_used FROM leave_balances WHERE user_id = ? AND year = ? LIMIT 1');
     $bStmt->execute([$uid, $yr]);
@@ -447,6 +456,33 @@ if ($isTeamView):
       <?= ui_kpi_card(['label' => 'My Open Leads', 'value' => (string) $myOpenLeads, 'note' => ($myStageMap['won'] ?? 0) . ' won', 'icon' => 'leads']) ?>
       <?= ui_kpi_card(['label' => 'Annual Leave Left', 'value' => $leaveRemaining . 'd', 'note' => 'Remaining this year', 'icon' => 'leave']) ?>
     </div>
+
+    <?php if (!empty($dueFollowUps) || !empty($needsActivation)): ?>
+      <section class="ba-card rise rise-2" style="margin-bottom:16px;">
+        <?php ui_card_head('Do This Next', 'Auto-prioritized actions so zero leads or activations slip', ui_button_link('Board View', '/leads/kanban.php', 'secondary', 'sm')); ?>
+        <div class="ba-table-wrap">
+          <table class="ba-table">
+            <thead><tr><th>Priority Item</th><th>Why</th><th>Action</th></tr></thead>
+            <tbody>
+              <?php foreach ($dueFollowUps as $df): ?>
+                <tr>
+                  <td><strong><?= e($df['business_name']) ?></strong></td>
+                  <td><?= ui_status_pill($df['next_follow_up'] < $today ? 'danger' : 'warn', $df['next_follow_up'] < $today ? 'Overdue follow-up (' . $df['next_follow_up'] . ')' : 'Follow-up due today') ?></td>
+                  <td style="text-align:right;"><?= ui_button_link('Open Lead', '/leads/view.php?id=' . (int) $df['id'], 'primary', 'sm') ?></td>
+                </tr>
+              <?php endforeach; ?>
+              <?php foreach ($needsActivation as $na): ?>
+                <tr>
+                  <td><strong><?= e($na['business_name']) ?></strong></td>
+                  <td><?= ui_status_pill('warn', 'DukaPOS setup: ' . (int) $na['products_listed'] . '/3 products' . (!$na['mpesa_connected'] ? ' · M-Pesa pending' : '')) ?></td>
+                  <td style="text-align:right;"><?= ui_button_link('Complete Setup', '/accounts/edit.php?id=' . (int) $na['id'], 'secondary', 'sm') ?></td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    <?php endif; ?>
 
     <div class="ba-grid-2 rise rise-2" style="margin-bottom:16px;">
       <?php ui_card_open(); ?>

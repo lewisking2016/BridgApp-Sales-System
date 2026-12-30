@@ -52,7 +52,7 @@ ui_page_header(
     'Leads & Pipeline',
     ($scope === 'all' ? 'All business opportunities across territories.' : 'Your assigned leads and active pipeline.'),
     'BridgApp CRM / Leads',
-    ui_button_link('New Lead', '/leads/create.php', 'primary', 'md', 'plus')
+    ui_button_link('Board View', '/leads/kanban.php', 'secondary', 'md') . ui_button_link('New Lead', '/leads/create.php', 'primary', 'md', 'plus')
 );
 
 ui_card_open('rise');
