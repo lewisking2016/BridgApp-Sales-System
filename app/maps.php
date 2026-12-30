@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-/** Output map library assets once per page (Google Maps if key set, else Leaflet/OSM fallback). */
+/** Output Google Maps assets once per page (uses Google Maps JS API when key is configured). */
 function ui_map_assets(): void
 {
     static $loaded = false;
@@ -12,17 +12,15 @@ function ui_map_assets(): void
 
     $gkey = google_maps_api_key();
     if ($gkey !== '') {
-        echo '<script>window.BA_MAP_PROVIDER = "google";</script>' . "\n";
+        echo '<script>window.BA_GMAPS_KEY_SET = true;</script>' . "\n";
         echo '<script src="https://maps.googleapis.com/maps/api/js?key=' . rawurlencode($gkey) . '"></script>' . "\n";
     } else {
-        echo '<script>window.BA_MAP_PROVIDER = "osm";</script>' . "\n";
-        echo '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">' . "\n";
-        echo '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>' . "\n";
+        echo '<script>window.BA_GMAPS_KEY_SET = false;</script>' . "\n";
     }
     echo '<script src="/assets/js/bridgapp-maps.js"></script>' . "\n";
 }
 
-/** Styled rounded map container. */
+/** Styled rounded Google Maps container. */
 function ui_map_canvas(string $id, int $height = 240): string
 {
     return '<div id="' . e($id) . '" class="ba-map-canvas" style="width:100%;height:' . $height . 'px;border-radius:14px;border:1px solid var(--border);background:var(--paper-100);overflow:hidden;position:relative;"></div>';
@@ -36,10 +34,10 @@ function ui_gmaps_link(float|string|null $lat, float|string|null $lng, string $l
     return '<a href="' . e($url) . '" target="_blank" rel="noopener noreferrer" class="ba-btn ba-btn--secondary ba-btn--sm">' . e($label) . '</a>';
 }
 
-/** Short human badge showing which map engine is active. */
+/** Short human note showing Google Maps configuration status. */
 function ui_map_provider_note(): string
 {
     return google_maps_api_key() !== ''
-        ? 'Google Maps active'
-        : 'Map preview via OpenStreetMap (add Google Maps API key in Settings to switch)';
+        ? 'Google Maps JS API active (live geocoding & route polylines)'
+        : 'Google Maps embed preview — paste your Google Maps API key in Settings for live address lookup & multi-pin route lines';
 }
