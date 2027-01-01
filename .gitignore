@@ -1,5 +1,5 @@
-app/config.php
-app/config.production.php
+backend/app/config.php
+backend/app/config.production.php
 storage/logs/*
 storage/backups/*
 !storage/logs/.gitkeep
@@ -10,4 +10,4 @@ Thumbs.db
 # Local AI skills, docs, and UI reference package (keep local, do not push)
 .agents/
 docs/
-frontend/
+reference-ui/

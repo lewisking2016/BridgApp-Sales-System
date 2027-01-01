@@ -7,9 +7,12 @@ Options -Indexes
 
 RewriteEngine On
 
-# Block direct HTTP access to non-public folders if docroot points to repo root
-RewriteRule ^(app|cron|database|storage|docs|frontend|\.agents)(/|$) - [F,L,NC]
+# Block direct HTTP access to backend and local-only folders
+RewriteRule ^(backend|storage|docs|reference-ui|\.agents)(/|$) - [F,L,NC]
 
-# Internally route all other requests into public/
-RewriteCond %{REQUEST_URI} !^/public/
-RewriteRule ^(.*)$ public/$1 [L]
+# Allow cPanel AutoSSL verification
+RewriteRule ^\.well-known/ - [L]
+
+# Internally route all other requests into frontend/
+RewriteCond %{REQUEST_URI} !^/frontend/
+RewriteRule ^(.*)$ frontend/$1 [L]
