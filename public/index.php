@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </button>
       </div>
       <h1 class="ba-title" style="font-size:24px;">Sales &amp; Team Ledger</h1>
-      <p style="margin:6px 0 22px;font-size:13.5px;color:var(--text-muted);">Sign in with your BridgApp company email to access crm.bridgapp.africa.</p>
+      <p style="margin:6px 0 22px;font-size:13.5px;color:var(--text-muted);">Sign in with your BridgApp company email to access crm.bridgapp.considone.co.ke.</p>
 
       <?php if ($error !== ''): ?>
         <div role="alert" style="margin-bottom:14px;padding:10px 12px;border-radius:12px;background:var(--danger-bg);color:var(--danger);font-size:13px;font-weight:500;">

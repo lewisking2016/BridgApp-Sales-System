@@ -1,4 +1,5 @@
 app/config.php
+app/config.production.php
 storage/logs/*
 storage/backups/*
 !storage/logs/.gitkeep

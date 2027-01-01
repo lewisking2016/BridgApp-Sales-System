@@ -7,7 +7,7 @@ declare(strict_types=1);
  */
 return [
     'app_env'  => 'production', // local | production
-    'app_url'  => 'https://crm.bridgapp.africa',
+    'app_url'  => 'https://crm.bridgapp.considone.co.ke',
     'timezone' => 'Africa/Nairobi',
 
     'db' => [
@@ -31,7 +31,7 @@ return [
     ],
 
     'google_maps' => [
-        // Restrict this key in Google Cloud Console to your HTTP referrer (crm.bridgapp.africa)
+        // Restrict this key in Google Cloud Console to your HTTP referrer (crm.bridgapp.considone.co.ke)
         'api_key' => '',
     ],
 ];

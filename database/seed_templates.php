@@ -38,8 +38,8 @@ $stmt = db()->prepare(
 );
 
 foreach ($templates as [$key, $name, $subject]) {
-    $text = "Hello {first_name},\n\n{$subject}.\n\nOpen https://crm.bridgapp.africa to view full details.\n\n— BridgApp CRM";
-    $html = '<p>Hello {first_name},</p><p>' . htmlspecialchars($subject, ENT_QUOTES, 'UTF-8') . '.</p><p><a href="https://crm.bridgapp.africa">Open BridgApp CRM</a></p>';
+    $text = "Hello {first_name},\n\n{$subject}.\n\nOpen https://crm.bridgapp.considone.co.ke to view full details.\n\n— BridgApp CRM";
+    $html = '<p>Hello {first_name},</p><p>' . htmlspecialchars($subject, ENT_QUOTES, 'UTF-8') . '.</p><p><a href="https://crm.bridgapp.considone.co.ke">Open BridgApp CRM</a></p>';
     $stmt->execute([$key, $name, $subject, $html, $text]);
 }
 
